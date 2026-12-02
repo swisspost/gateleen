@@ -5,7 +5,6 @@ import io.vertx.core.*;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.http.HttpServerResponse;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.redis.client.RedisAPI;
@@ -67,18 +66,12 @@ public class DeltaHandlerTest {
         redisProvider = mock(RedisByNameProvider.class);
         when(redisProvider.redis(any())).thenReturn(Future.succeededFuture(redisAPI));
 
-        doAnswer(invocation -> {
-            Handler<AsyncResult<Long>> handler = (Handler<AsyncResult<Long>>) invocation.getArguments()[1];
-            handler.handle(Future.succeededFuture(555L));
-            return null;
-        }).when(redisAPI).incr(eq("delta:sequence"), any());
+        Response sequenceResponse = mock(Response.class);
+        when(sequenceResponse.toLong()).thenReturn(555L);
+        when(redisAPI.incr(eq("delta:sequence"))).thenReturn(Future.succeededFuture(sequenceResponse));
 
         // Default: set succeeds
-        doAnswer(invocation -> {
-            Handler<AsyncResult<Response>> handler = (Handler<AsyncResult<Response>>) invocation.getArguments()[1];
-            handler.handle(Future.succeededFuture(mock(Response.class)));
-            return null;
-        }).when(redisAPI).set(any(), any());
+        when(redisAPI.set(any())).thenReturn(Future.succeededFuture(mock(Response.class)));
 
         requestHeaders = MultiMap.caseInsensitiveMultiMap();
         requestHeaders.add("x-delta", "auto");
@@ -128,7 +121,7 @@ public class DeltaHandlerTest {
         when(request.method()).thenReturn(HttpMethod.PUT);
         when(request.uri()).thenReturn("/gateleen/server/storage_main/res_1");
         when(request.path()).thenReturn("/gateleen/server/storage_main/res_1");
-        when(request.params()).thenReturn(new HeadersMultiMap());
+        when(request.params()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         when(request.headers()).thenReturn(requestHeaders);
 
         DeltaHandler deltaHandler = new DeltaHandler(vertx, redisProvider, null, ruleProvider, loggingResourceManager, logAppenderRepository);
@@ -160,8 +153,8 @@ public class DeltaHandlerTest {
          */
         when(request.method()).thenReturn(HttpMethod.GET);
         when(request.uri()).thenReturn("/gateleen/server/res_1");
-        when(request.params()).thenReturn(new HeadersMultiMap());
-        when(request.headers()).thenReturn(new HeadersMultiMap());
+        when(request.params()).thenReturn(MultiMap.caseInsensitiveMultiMap());
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         context.assertFalse(deltaHandler.isDeltaRequest(request));
 
         /*
@@ -169,8 +162,8 @@ public class DeltaHandlerTest {
          */
         when(request.method()).thenReturn(HttpMethod.GET);
         when(request.uri()).thenReturn("/gateleen/server/res_1");
-        when(request.params()).thenReturn(new HeadersMultiMap().add("delta", "0"));
-        when(request.headers()).thenReturn(new HeadersMultiMap());
+        when(request.params()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("delta", "0"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         context.assertTrue(deltaHandler.isDeltaRequest(request));
 
         /*
@@ -178,8 +171,8 @@ public class DeltaHandlerTest {
          */
         when(request.method()).thenReturn(HttpMethod.GET);
         when(request.uri()).thenReturn("/gateleen/server/res_1");
-        when(request.params()).thenReturn(new HeadersMultiMap());
-        when(request.headers()).thenReturn(new HeadersMultiMap().add("x-delta-backend", "true"));
+        when(request.params()).thenReturn(MultiMap.caseInsensitiveMultiMap());
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("x-delta-backend", "true"));
         context.assertFalse(deltaHandler.isDeltaRequest(request));
 
         /*
@@ -187,8 +180,8 @@ public class DeltaHandlerTest {
          */
         when(request.method()).thenReturn(HttpMethod.GET);
         when(request.uri()).thenReturn("/gateleen/server/res_1");
-        when(request.params()).thenReturn(new HeadersMultiMap().add("delta", "0"));
-        when(request.headers()).thenReturn(new HeadersMultiMap().add("x-delta-backend", "true"));
+        when(request.params()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("delta", "0"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("x-delta-backend", "true"));
         context.assertFalse(deltaHandler.isDeltaRequest(request));
 
         /*
@@ -196,8 +189,8 @@ public class DeltaHandlerTest {
          */
         when(request.method()).thenReturn(HttpMethod.GET);
         when(request.uri()).thenReturn("/gateleen/server/res_2");
-        when(request.params()).thenReturn(new HeadersMultiMap());
-        when(request.headers()).thenReturn(new HeadersMultiMap());
+        when(request.params()).thenReturn(MultiMap.caseInsensitiveMultiMap());
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         context.assertFalse(deltaHandler.isDeltaRequest(request));
 
         /*
@@ -205,8 +198,8 @@ public class DeltaHandlerTest {
          */
         when(request.method()).thenReturn(HttpMethod.GET);
         when(request.uri()).thenReturn("/gateleen/server/res_2");
-        when(request.params()).thenReturn(new HeadersMultiMap());
-        when(request.headers()).thenReturn(new HeadersMultiMap().add("x-delta-backend", "true"));
+        when(request.params()).thenReturn(MultiMap.caseInsensitiveMultiMap());
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("x-delta-backend", "true"));
         context.assertFalse(deltaHandler.isDeltaRequest(request));
 
         /*
@@ -214,8 +207,8 @@ public class DeltaHandlerTest {
          */
         when(request.method()).thenReturn(HttpMethod.GET);
         when(request.uri()).thenReturn("/gateleen/server/res_2");
-        when(request.params()).thenReturn(new HeadersMultiMap().add("delta", "0"));
-        when(request.headers()).thenReturn(new HeadersMultiMap());
+        when(request.params()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("delta", "0"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         context.assertFalse(deltaHandler.isDeltaRequest(request));
 
         /*
@@ -223,8 +216,8 @@ public class DeltaHandlerTest {
          */
         when(request.method()).thenReturn(HttpMethod.GET);
         when(request.uri()).thenReturn("/gateleen/server/res_2");
-        when(request.params()).thenReturn(new HeadersMultiMap().add("delta", "0"));
-        when(request.headers()).thenReturn(new HeadersMultiMap().add("x-delta-backend", "true"));
+        when(request.params()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("delta", "0"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("x-delta-backend", "true"));
         context.assertFalse(deltaHandler.isDeltaRequest(request));
     }
 
@@ -233,7 +226,7 @@ public class DeltaHandlerTest {
         DeltaHandler deltaHandler = new DeltaHandler(vertx, redisProvider, null, ruleProvider, loggingResourceManager, logAppenderRepository);
         deltaHandler.handle(request, router);
 
-        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:a:b:c", "555")), any());
+        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:a:b:c", "555")));
     }
 
     @Test
@@ -243,7 +236,7 @@ public class DeltaHandlerTest {
         DeltaHandler deltaHandler = new DeltaHandler(vertx, redisProvider, null, ruleProvider, loggingResourceManager, logAppenderRepository);
         deltaHandler.handle(request, router);
 
-        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:a:b:c", "555", "EX", "123")), any());
+        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:a:b:c", "555", "EX", "123")));
     }
 
     @Test
@@ -271,7 +264,7 @@ public class DeltaHandlerTest {
         when(request.method()).thenReturn(HttpMethod.PUT);
         when(request.uri()).thenReturn("/gateleen/rule/1");
         when(request.path()).thenReturn("/gateleen/rule/1");
-        when(request.params()).thenReturn(new HeadersMultiMap());
+        when(request.params()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         when(request.headers()).thenReturn(requestHeaders);
 
         DeltaHandler deltaHandler = new DeltaHandler(vertx, redisProvider, null, ruleProvider, loggingResourceManager, logAppenderRepository);
@@ -283,7 +276,7 @@ public class DeltaHandlerTest {
         verify(redisProvider, times(2)).redis(eq("main"));
 
         // Verify that the expiry time from the routing rule is used
-        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:gateleen:rule:1", "555", "EX", "60")), any());
+        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:gateleen:rule:1", "555", "EX", "60")));
     }
 
     @Test
@@ -312,7 +305,7 @@ public class DeltaHandlerTest {
         when(request.method()).thenReturn(HttpMethod.PUT);
         when(request.uri()).thenReturn("/gateleen/rule/1");
         when(request.path()).thenReturn("/gateleen/rule/1");
-        when(request.params()).thenReturn(new HeadersMultiMap());
+        when(request.params()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         when(request.headers()).thenReturn(requestHeaders);
 
         DeltaHandler deltaHandler = new DeltaHandler(vertx, redisProvider, null, ruleProvider, loggingResourceManager, logAppenderRepository);
@@ -324,7 +317,7 @@ public class DeltaHandlerTest {
         verify(redisProvider, times(2)).redis(eq("main"));
 
         // Verify that the routing rule value (60) wins over the request header (123)
-        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:gateleen:rule:1", "555", "EX", "60")), any());
+        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:gateleen:rule:1", "555", "EX", "60")));
     }
 
     @Test
@@ -354,7 +347,7 @@ public class DeltaHandlerTest {
         when(request.method()).thenReturn(HttpMethod.PUT);
         when(request.uri()).thenReturn("/gateleen/rule/1");
         when(request.path()).thenReturn("/gateleen/rule/1");
-        when(request.params()).thenReturn(new HeadersMultiMap());
+        when(request.params()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         when(request.headers()).thenReturn(requestHeaders);
 
         DeltaHandler deltaHandler = new DeltaHandler(vertx, redisProvider, null, ruleProvider, loggingResourceManager, logAppenderRepository);
@@ -366,7 +359,7 @@ public class DeltaHandlerTest {
         verify(redisProvider, times(2)).redis(eq("main"));
 
         // In "complete" mode the existing request header value (123) is kept
-        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:gateleen:rule:1", "555", "EX", "123")), any());
+        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:gateleen:rule:1", "555", "EX", "123")));
     }
 
     @Test
@@ -473,7 +466,7 @@ public class DeltaHandlerTest {
         HttpServerRequest req = mock(HttpServerRequest.class);
         when(req.method()).thenReturn(HttpMethod.GET);
         when(req.uri()).thenReturn("/gateleen/server/res_1");
-        when(req.params()).thenReturn(new HeadersMultiMap().add("delta", "0"));
+        when(req.params()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("delta", "0"));
         when(req.headers()).thenReturn(headers);
 
         // Returns false because x-delta-backend is present
@@ -494,11 +487,7 @@ public class DeltaHandlerTest {
 
     @Test
     public void testRedisIncrFailureReturns500(TestContext context) {
-        doAnswer(invocation -> {
-            Handler<AsyncResult<Long>> handler = (Handler<AsyncResult<Long>>) invocation.getArguments()[1];
-            handler.handle(Future.failedFuture("incr failed"));
-            return null;
-        }).when(redisAPI).incr(eq("delta:sequence"), any());
+        when(redisAPI.incr(eq("delta:sequence"))).thenReturn(Future.failedFuture("incr failed"));
 
         ArgumentCaptor<Integer> statusCodeCaptor = ArgumentCaptor.forClass(Integer.class);
         when(response.setStatusCode(statusCodeCaptor.capture())).thenReturn(response);
@@ -516,11 +505,7 @@ public class DeltaHandlerTest {
 
     @Test
     public void testRedisSetFailureReturns500(TestContext context) {
-        doAnswer(invocation -> {
-            Handler<AsyncResult<Response>> handler = (Handler<AsyncResult<Response>>) invocation.getArguments()[1];
-            handler.handle(Future.failedFuture("set failed"));
-            return null;
-        }).when(redisAPI).set(any(), any());
+        when(redisAPI.set(any())).thenReturn(Future.failedFuture("set failed"));
 
         ArgumentCaptor<Integer> statusCodeCaptor = ArgumentCaptor.forClass(Integer.class);
         when(response.setStatusCode(statusCodeCaptor.capture())).thenReturn(response);
@@ -539,11 +524,7 @@ public class DeltaHandlerTest {
     @Test
     public void testEtagNotInStoragePerformsDeltaUpdate() {
         // When no etag is stored (get returns null), delta update should proceed
-        doAnswer(invocation -> {
-            Handler<AsyncResult<Response>> handler = (Handler<AsyncResult<Response>>) invocation.getArguments()[1];
-            handler.handle(Future.succeededFuture(null)); // null = not found in Redis
-            return null;
-        }).when(redisAPI).get(any(), any());
+        when(redisAPI.get(anyString())).thenReturn(Future.succeededFuture(null));
 
         requestHeaders.add("if-none-match", "etag-abc");
 
@@ -551,7 +532,7 @@ public class DeltaHandlerTest {
         deltaHandler.handle(request, router);
 
         // incr should be called (delta update performed)
-        verify(redisAPI, times(1)).incr(eq("delta:sequence"), any());
+        verify(redisAPI, times(1)).incr(eq("delta:sequence"));
         // router should be called after successful update
         verify(router, times(1)).route(request);
     }
@@ -564,11 +545,7 @@ public class DeltaHandlerTest {
         Response etagResponse = mock(Response.class);
         when(etagResponse.toString()).thenReturn(etag);
 
-        doAnswer(invocation -> {
-            Handler<AsyncResult<Response>> handler = (Handler<AsyncResult<Response>>) invocation.getArguments()[1];
-            handler.handle(Future.succeededFuture(etagResponse));
-            return null;
-        }).when(redisAPI).get(any(), any());
+        when(redisAPI.get(anyString())).thenReturn(Future.succeededFuture(etagResponse));
 
         requestHeaders.add("if-none-match", etag);
 
@@ -576,7 +553,7 @@ public class DeltaHandlerTest {
         deltaHandler.handle(request, router);
 
         // incr should NOT be called (skipped)
-        verify(redisAPI, never()).incr(any(), any());
+        verify(redisAPI, never()).incr(anyString());
         // router should still be called to pass the request through
         verify(router, times(1)).route(request);
     }
@@ -587,11 +564,7 @@ public class DeltaHandlerTest {
         Response storedEtagResponse = mock(Response.class);
         when(storedEtagResponse.toString()).thenReturn("old-etag");
 
-        doAnswer(invocation -> {
-            Handler<AsyncResult<Response>> handler = (Handler<AsyncResult<Response>>) invocation.getArguments()[1];
-            handler.handle(Future.succeededFuture(storedEtagResponse));
-            return null;
-        }).when(redisAPI).get(any(), any());
+        when(redisAPI.get(anyString())).thenReturn(Future.succeededFuture(storedEtagResponse));
 
         requestHeaders.add("if-none-match", "new-etag");
 
@@ -599,18 +572,14 @@ public class DeltaHandlerTest {
         deltaHandler.handle(request, router);
 
         // incr should be called (delta update performed)
-        verify(redisAPI, times(1)).incr(eq("delta:sequence"), any());
+        verify(redisAPI, times(1)).incr(eq("delta:sequence"));
         verify(router, times(1)).route(request);
     }
 
     @Test
     public void testEtagRedisGetFailureProceedsWithDeltaUpdate() {
         // When Redis GET fails, fall back to performing the delta update
-        doAnswer(invocation -> {
-            Handler<AsyncResult<Response>> handler = (Handler<AsyncResult<Response>>) invocation.getArguments()[1];
-            handler.handle(Future.failedFuture("get failed"));
-            return null;
-        }).when(redisAPI).get(any(), any());
+        when(redisAPI.get(anyString())).thenReturn(Future.failedFuture("get failed"));
 
         requestHeaders.add("if-none-match", "etag-xyz");
 
@@ -618,7 +587,7 @@ public class DeltaHandlerTest {
         deltaHandler.handle(request, router);
 
         // incr should still be called (proceed with update despite GET failure)
-        verify(redisAPI, times(1)).incr(eq("delta:sequence"), any());
+        verify(redisAPI, times(1)).incr(eq("delta:sequence"));
     }
 
     @Test
@@ -635,7 +604,7 @@ public class DeltaHandlerTest {
         deltaHandler.handle(request, router);
 
         // incr should be called (proceeded with update despite provider failure)
-        verify(redisAPI, times(1)).incr(eq("delta:sequence"), any());
+        verify(redisAPI, times(1)).incr(eq("delta:sequence"));
     }
 
     @Test
@@ -646,7 +615,7 @@ public class DeltaHandlerTest {
         deltaHandler.handle(request, router);
 
         // No EX option should be added when value is negative
-        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:a:b:c", "555")), any());
+        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:a:b:c", "555")));
     }
 
     @Test
@@ -657,7 +626,7 @@ public class DeltaHandlerTest {
         deltaHandler.handle(request, router);
 
         // No EX option should be added when value is non-numeric
-        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:a:b:c", "555")), any());
+        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:a:b:c", "555")));
     }
 
     @Test
@@ -668,7 +637,7 @@ public class DeltaHandlerTest {
         deltaHandler.handle(request, router);
 
         // Zero is a valid non-negative value, so EX 0 is sent (Redis may reject it, but that's Redis's concern)
-        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:a:b:c", "555", "EX", "0")), any());
+        verify(redisAPI, times(1)).set(eq(Arrays.asList("delta:resources:a:b:c", "555", "EX", "0")));
     }
 
     @Test
@@ -699,7 +668,7 @@ public class DeltaHandlerTest {
         HttpServerRequest getRequest = mock(HttpServerRequest.class);
         HttpServerResponse getResponse = mock(HttpServerResponse.class);
         when(getRequest.response()).thenReturn(getResponse);
-        when(getResponse.headers()).thenReturn(new HeadersMultiMap());
+        when(getResponse.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         when(getResponse.putHeader(anyString(), anyString())).thenReturn(getResponse);
         when(getResponse.end(anyString())).thenReturn(Future.succeededFuture());
 
@@ -718,8 +687,6 @@ public class DeltaHandlerTest {
                 null);
 
         verify(redisAPI, times(2)).mget(any(List.class));
-        // The 2-arg callback-style mget must NOT be called
-        verify(redisAPI, never()).mget(any(List.class), any());
         // Response must carry x-delta header and a body containing both items
         verify(getResponse).putHeader(eq("x-delta"), eq("0"));
         verify(getResponse).end(contains("item1"));
@@ -736,7 +703,7 @@ public class DeltaHandlerTest {
         HttpServerRequest getRequest = mock(HttpServerRequest.class);
         HttpServerResponse getResponse = mock(HttpServerResponse.class);
         when(getRequest.response()).thenReturn(getResponse);
-        when(getResponse.headers()).thenReturn(new HeadersMultiMap());
+        when(getResponse.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         when(getResponse.putHeader(anyString(), anyString())).thenReturn(getResponse);
         when(getResponse.end(anyString())).thenReturn(Future.succeededFuture());
 

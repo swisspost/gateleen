@@ -10,7 +10,6 @@ import io.vertx.core.http.HttpClient;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServer;
 import io.vertx.core.http.HttpServerResponse;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.ext.unit.Async;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
@@ -70,7 +69,7 @@ public class ForwarderConnectionCloseTest {
         // Backend accepts the connection and the full request, then immediately closes
         // the TCP connection without writing any HTTP response.
         closingBackend.requestHandler(req -> req.connection().close());
-        closingBackend.listen(0, ctx.asyncAssertSuccess(server -> {
+        closingBackend.listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             closingBackendPort = server.actualPort();
             serverReady.complete();
         }));
@@ -78,7 +77,7 @@ public class ForwarderConnectionCloseTest {
 
     @After
     public void tearDown(TestContext ctx) {
-        vertx.close(ctx.asyncAssertSuccess());
+        vertx.close().onComplete(ctx.asyncAssertSuccess());
     }
 
     // -------------------------------------------------------------------------
@@ -155,7 +154,7 @@ public class ForwarderConnectionCloseTest {
             socket.handler(buf -> { /* discard — never write a response */ });
         });
         int[] silentPort = new int[1];
-        silentNetServer.listen(0, ctx.asyncAssertSuccess(s -> {
+        silentNetServer.listen(0).onComplete(ctx.asyncAssertSuccess(s -> {
             silentPort[0] = s.actualPort();
             backendReady.complete();
         }));
@@ -302,7 +301,7 @@ public class ForwarderConnectionCloseTest {
             }
         });
         int[] backendPort = new int[1];
-        backend.listen(0, ctx.asyncAssertSuccess(s -> {
+        backend.listen(0).onComplete(ctx.asyncAssertSuccess(s -> {
             backendPort[0] = s.actualPort();
             backendReady.complete();
         }));
@@ -407,7 +406,7 @@ public class ForwarderConnectionCloseTest {
      * @return the routing context for a GET of {@code REQUEST_URI}
      */
     private RoutingContext buildRoutingContext(DummyHttpServerResponse response) {
-        return buildRoutingContext(response, new HeadersMultiMap());
+        return buildRoutingContext(response, MultiMap.caseInsensitiveMultiMap());
     }
 
     /**

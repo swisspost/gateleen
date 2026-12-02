@@ -52,7 +52,7 @@ public class RouteMetricsTest {
     @After
     public void tearDown(TestContext ctx) {
         registry.close();
-        vertx.close(ctx.asyncAssertSuccess());
+        vertx.close().onComplete(ctx.asyncAssertSuccess());
     }
 
     /**

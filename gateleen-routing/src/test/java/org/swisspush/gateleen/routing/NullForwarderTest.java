@@ -49,7 +49,7 @@ public class NullForwarderTest {
     @Before
     public void setUp() {
         vertx = Vertx.vertx();
-        client = vertx.createHttpClient(new HttpClientOptions().setKeepAlive(true).setMaxPoolSize(1));
+        client = vertx.createHttpClient(new HttpClientOptions().setKeepAlive(true));
     }
 
     @After
@@ -59,7 +59,7 @@ public class NullForwarderTest {
             Configurator.setLevel(loggingLogger.getName(), previousLoggingLevel);
             loggingAppender.stop();
         }
-        vertx.close(context.asyncAssertSuccess());
+        vertx.close().onComplete(context.asyncAssertSuccess());
     }
 
     @Test

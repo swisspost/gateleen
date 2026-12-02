@@ -12,7 +12,6 @@ import io.vertx.core.http.HttpConnection;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServer;
 import io.vertx.core.http.HttpServerResponse;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.ext.unit.Async;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
@@ -65,7 +64,7 @@ public class ForwarderChunkedResponseTest {
 
     @After
     public void tearDown(TestContext ctx) {
-        vertx.close(ctx.asyncAssertSuccess());
+        vertx.close().onComplete(ctx.asyncAssertSuccess());
     }
 
     /**
@@ -225,7 +224,7 @@ public class ForwarderChunkedResponseTest {
             @Override public HttpMethod method() { return HttpMethod.GET; }
             @Override public String uri() { return REQUEST_URI; }
             @Override public String path() { return REQUEST_URI; }
-            @Override public MultiMap headers() { return new HeadersMultiMap(); }
+            @Override public MultiMap headers() { return MultiMap.caseInsensitiveMultiMap(); }
             @Override public HttpServerResponse response() { return response; }
             @Override public boolean isEnded() { return true; }
             @Override public DummyHttpServerRequest pause() { return this; }

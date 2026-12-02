@@ -81,8 +81,8 @@ public class QueueCircuitBreakerHttpRequestHandler implements Handler<HttpServer
             } else if (QueueCircuitState.CLOSED != state) {
                 respondWith(StatusCode.FORBIDDEN, "Status can be changed to 'CLOSED' only", ctx.request());
             } else {
-                eventBus.request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildCloseAllCircuitsOperation(),
-                        (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+                eventBus.<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildCloseAllCircuitsOperation())
+                        .onComplete(reply -> {
                             if (reply.succeeded()) {
                                 JsonObject replyBody = reply.result().body();
                                 if (OK.equals(replyBody.getString(STATUS))) {
@@ -106,8 +106,8 @@ public class QueueCircuitBreakerHttpRequestHandler implements Handler<HttpServer
         router.get(prefix + circuitIdParam + statusSuffix).handler(ctx -> {
             String circuitId = extractCircuitId(ctx);
             log(ctx.request(), "get status of circuit " + circuitId);
-            eventBus.request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitStatusOperation(circuitId),
-                    (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+            eventBus.<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitStatusOperation(circuitId))
+                    .onComplete(reply -> {
                         if (reply.succeeded()) {
                             JsonObject replyBody = reply.result().body();
                             if (OK.equals(replyBody.getString(STATUS))) {
@@ -134,8 +134,8 @@ public class QueueCircuitBreakerHttpRequestHandler implements Handler<HttpServer
                 } else if (QueueCircuitState.CLOSED != state) {
                     respondWith(StatusCode.FORBIDDEN, "Status can be changed to 'CLOSED' only", ctx.request());
                 } else {
-                    eventBus.request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildCloseCircuitOperation(circuitId),
-                            (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+                    eventBus.<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildCloseCircuitOperation(circuitId))
+                            .onComplete(reply -> {
                                 if (reply.succeeded()) {
                                     JsonObject replyBody = reply.result().body();
                                     if (OK.equals(replyBody.getString(STATUS))) {
@@ -157,8 +157,8 @@ public class QueueCircuitBreakerHttpRequestHandler implements Handler<HttpServer
         router.get(prefix + circuitIdParam).handler(ctx -> {
             String circuitId = extractCircuitId(ctx);
             log(ctx.request(), "get information of circuit " + circuitId);
-            eventBus.request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitInformationOperation(circuitId),
-                    (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+            eventBus.<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitInformationOperation(circuitId))
+                    .onComplete(reply -> {
                         if (reply.succeeded()) {
                             JsonObject replyBody = reply.result().body();
                             if (OK.equals(replyBody.getString(STATUS))) {
@@ -219,8 +219,8 @@ public class QueueCircuitBreakerHttpRequestHandler implements Handler<HttpServer
     }
 
     private void handleGetAllCircuitsRequest(RoutingContext ctx) {
-        eventBus.request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetAllCircuitsOperation(),
-                (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        eventBus.<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetAllCircuitsOperation())
+                .onComplete(reply -> {
                     if (reply.succeeded()) {
                         JsonObject replyBody = reply.result().body();
                         if (OK.equals(replyBody.getString(STATUS))) {

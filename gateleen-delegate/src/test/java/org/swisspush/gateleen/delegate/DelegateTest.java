@@ -8,7 +8,6 @@ import io.vertx.core.buffer.Buffer;
 import io.vertx.core.eventbus.EventBus;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServerResponse;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.ext.web.RoutingContext;
@@ -132,7 +131,7 @@ public class DelegateTest {
 
         delegate.handle(request);
 
-        ArgumentCaptor<HeadersMultiMap> headersArgumentCaptor = ArgumentCaptor.forClass(HeadersMultiMap.class);
+        ArgumentCaptor<MultiMap> headersArgumentCaptor = ArgumentCaptor.forClass(MultiMap.class);
 
         verify(clientRequestCreator, times(1)).createClientRequest(
                 eq(HttpMethod.POST),
@@ -142,7 +141,7 @@ public class DelegateTest {
                 any(Handler.class)
         );
 
-        HeadersMultiMap delegateRequestHeaders = headersArgumentCaptor.getValue();
+        MultiMap delegateRequestHeaders = headersArgumentCaptor.getValue();
 
         context.assertNotNull(delegateRequestHeaders);
         context.assertTrue(delegateRequestHeaders.isEmpty());
@@ -158,7 +157,7 @@ public class DelegateTest {
 
         delegate.handle(request);
 
-        ArgumentCaptor<HeadersMultiMap> headersArgumentCaptor = ArgumentCaptor.forClass(HeadersMultiMap.class);
+        ArgumentCaptor<MultiMap> headersArgumentCaptor = ArgumentCaptor.forClass(MultiMap.class);
 
         verify(clientRequestCreator, times(1)).createClientRequest(
                 eq(HttpMethod.POST),
@@ -168,7 +167,7 @@ public class DelegateTest {
                 any(Handler.class)
         );
 
-        HeadersMultiMap delegateRequestHeaders = headersArgumentCaptor.getValue();
+        MultiMap delegateRequestHeaders = headersArgumentCaptor.getValue();
 
         context.assertNotNull(delegateRequestHeaders);
         context.assertEquals(2, delegateRequestHeaders.size());
@@ -190,7 +189,7 @@ public class DelegateTest {
 
         delegate.handle(request);
 
-        ArgumentCaptor<HeadersMultiMap> headersArgumentCaptor = ArgumentCaptor.forClass(HeadersMultiMap.class);
+        ArgumentCaptor<MultiMap> headersArgumentCaptor = ArgumentCaptor.forClass(MultiMap.class);
 
         verify(clientRequestCreator, times(1)).createClientRequest(
                 eq(HttpMethod.POST),
@@ -200,7 +199,7 @@ public class DelegateTest {
                 any(Handler.class)
         );
 
-        HeadersMultiMap delegateRequestHeaders = headersArgumentCaptor.getValue();
+        MultiMap delegateRequestHeaders = headersArgumentCaptor.getValue();
 
         context.assertNotNull(delegateRequestHeaders);
         context.assertEquals(3, delegateRequestHeaders.size());

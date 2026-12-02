@@ -45,10 +45,8 @@ public class HttpResourceStorage implements ResourceStorage {
         this.client = vertx.createHttpClient(new HttpClientOptions()
                 .setDefaultHost(host)
                 .setDefaultPort(port)
-                .setMaxPoolSize(500)
                 .setReuseAddress(true)
-                .setKeepAlive(true)
-                .setPipelining(false));
+                .setKeepAlive(true));
     }
 
     @Override
@@ -66,7 +64,12 @@ public class HttpResourceStorage implements ResourceStorage {
                 bodyHandler.handle(null);
             });
             request.idleTimeout(TIMEOUT);
-            request.send(event -> {
+            request.send().onComplete(event -> {
+                if (event.failed()) {
+                    log.error("Reading {} failed", path, exceptionFactory.newException(event.cause()));
+                    bodyHandler.handle(null);
+                    return;
+                }
                 HttpClientResponse response = event.result();
                 response.exceptionHandler(ex -> {
                     log.error("Reading {} failed", path, exceptionFactory.newException(ex));
@@ -112,8 +115,7 @@ public class HttpResourceStorage implements ResourceStorage {
 
             request.idleTimeout(TIMEOUT);
             request.putHeader("Content-Length", "" + buffer.length());
-            request.write(buffer);
-            request.send(asyncRespnose -> {
+            request.send(buffer).onComplete(asyncRespnose -> {
                 if (asyncRespnose.failed()) {
                     log.error("TODO error handling", exceptionFactory.newException(request.getURI(), asyncRespnose.cause()));
                     return;
@@ -147,7 +149,7 @@ public class HttpResourceStorage implements ResourceStorage {
                 doneHandler.handle(StatusCode.INTERNAL_SERVER_ERROR.getStatusCode());
             });
             request.idleTimeout(TIMEOUT);
-            request.send(asyncRespnose -> {
+            request.send().onComplete(asyncRespnose -> {
                 if( asyncRespnose.failed() ){
                     log.error("TODO error handling", exceptionFactory.newException(
                         request.getURI(), asyncRespnose.cause()));

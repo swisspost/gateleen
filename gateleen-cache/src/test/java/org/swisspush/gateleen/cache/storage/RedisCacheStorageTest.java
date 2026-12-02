@@ -66,7 +66,7 @@ public class RedisCacheStorageTest {
         Mockito.when(lock.releaseLock(anyString(), anyString())).thenReturn(Future.succeededFuture(Boolean.TRUE));
 
         RedisAPI redisAPI = RedisAPI.api(new RedisClient(vertx, new NetClientOptions(), new PoolOptions(),
-                new RedisStandaloneConnectOptions(), TracingPolicy.IGNORE));
+                () -> Future.succeededFuture(new RedisStandaloneConnectOptions()), TracingPolicy.IGNORE));
 
         redisCacheStorage = new RedisCacheStorage(vertx, lock, () -> Future.succeededFuture(redisAPI), exceptionFactory, 2000);
         jedis = new Jedis(new HostAndPort("localhost", 6379));
@@ -85,7 +85,7 @@ public class RedisCacheStorageTest {
             }
         } finally {
             if (vertx != null) {
-                vertx.close(context.asyncAssertSuccess());
+                vertx.close().onComplete(context.asyncAssertSuccess());
             }
         }
     }

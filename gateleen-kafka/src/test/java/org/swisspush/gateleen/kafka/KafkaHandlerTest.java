@@ -8,7 +8,6 @@ import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.http.HttpServerResponse;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.unit.Async;
 import io.vertx.ext.unit.TestContext;
@@ -739,9 +738,9 @@ public class KafkaHandlerTest {
                     "\t}]\n" +
                     "}";
 
-            HttpServerResponse response = spy(new StreamingResponse(new HeadersMultiMap()));
+            HttpServerResponse response = spy(new StreamingResponse(MultiMap.caseInsensitiveMultiMap()));
             StreamingRequest request = new StreamingRequest(HttpMethod.POST, streamingPath + "my.topic.x",
-                    singleMessagePayload, new HeadersMultiMap(), response);
+                    singleMessagePayload, MultiMap.caseInsensitiveMultiMap(), response);
             final boolean handled = handler.handle(request);
 
             context.assertTrue(handled);
@@ -796,9 +795,9 @@ public class KafkaHandlerTest {
                     "\t}]\n" +
                     "}";
 
-            HttpServerResponse response = spy(new StreamingResponse(new HeadersMultiMap()));
+            HttpServerResponse response = spy(new StreamingResponse(MultiMap.caseInsensitiveMultiMap()));
             StreamingRequest request = new StreamingRequest(HttpMethod.POST, streamingPath + "my.topic.x",
-                    singleMessagePayload, new HeadersMultiMap(), response);
+                    singleMessagePayload, MultiMap.caseInsensitiveMultiMap(), response);
             final boolean handled = handler.handle(request);
 
             context.assertTrue(handled);

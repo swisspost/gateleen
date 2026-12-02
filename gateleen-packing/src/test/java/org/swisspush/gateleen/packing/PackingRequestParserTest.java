@@ -1,7 +1,7 @@
 package org.swisspush.gateleen.packing;
 
 import io.vertx.core.buffer.Buffer;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
+import io.vertx.core.MultiMap;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import org.junit.Test;
@@ -22,18 +22,18 @@ public class PackingRequestParserTest {
     @Test
     public void parseRequestsInvalid(TestContext context) {
         Buffer data = Buffer.buffer("Invalid data");
-        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, new HeadersMultiMap(), "x-rp-grp");
+        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, MultiMap.caseInsensitiveMultiMap(), "x-rp-grp");
         context.assertTrue(result.isErr());
 
         data = Buffer.buffer("{}");
-        result = PackingRequestParser.parseRequests(data, new HeadersMultiMap(), "x-rp-grp");
+        result = PackingRequestParser.parseRequests(data, MultiMap.caseInsensitiveMultiMap(), "x-rp-grp");
         context.assertTrue(result.isErr());
     }
 
     @Test
     public void parseRequestsEmptyArray(TestContext context) {
         Buffer data = Buffer.buffer("{\"requests\": []}");
-        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, new HeadersMultiMap(), "x-rp-grp");
+        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, MultiMap.caseInsensitiveMultiMap(), "x-rp-grp");
         context.assertTrue(result.isOk());
         context.assertNotNull(result.ok());
         context.assertEquals(0, result.ok().size());
@@ -52,7 +52,7 @@ public class PackingRequestParserTest {
                 "        ]\n" +
                 "    }\n" +
                 "}");
-        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, new HeadersMultiMap(), "x-rp-grp");
+        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, MultiMap.caseInsensitiveMultiMap(), "x-rp-grp");
         context.assertTrue(result.isErr());
 
         data = Buffer.buffer("{\n" +
@@ -69,7 +69,7 @@ public class PackingRequestParserTest {
                 "  ]\n" +
                 "}");
 
-        result = PackingRequestParser.parseRequests(data, new HeadersMultiMap(), "x-rp-grp");
+        result = PackingRequestParser.parseRequests(data, MultiMap.caseInsensitiveMultiMap(), "x-rp-grp");
         context.assertTrue(result.isErr());
     }
 
@@ -88,7 +88,7 @@ public class PackingRequestParserTest {
                 "    }\n" +
                 "  ]\n" +
                 "}");
-        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, new HeadersMultiMap(), "x-rp-grp");
+        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, MultiMap.caseInsensitiveMultiMap(), "x-rp-grp");
         context.assertTrue(result.isOk());
 
         List<HttpRequest> requests = result.ok();
@@ -122,7 +122,7 @@ public class PackingRequestParserTest {
                 "  ]\n" +
                 "}");
         Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data,
-                new HeadersMultiMap().add("x-rp-grp", "master"), "x-rp-grp");
+                MultiMap.caseInsensitiveMultiMap().add("x-rp-grp", "master"), "x-rp-grp");
         context.assertTrue(result.isOk());
 
         List<HttpRequest> requests = result.ok();
@@ -156,7 +156,7 @@ public class PackingRequestParserTest {
                 "  ]\n" +
                 "}");
         Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data,
-                new HeadersMultiMap().add("x-rp-grp", "master"), "x-rp-grp");
+                MultiMap.caseInsensitiveMultiMap().add("x-rp-grp", "master"), "x-rp-grp");
         context.assertTrue(result.isOk());
 
         List<HttpRequest> requests = result.ok();
@@ -184,7 +184,7 @@ public class PackingRequestParserTest {
                 "  ]\n" +
                 "}");
         Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data,
-                new HeadersMultiMap().add("x-rp-grp", "master"), "x-rp-grp");
+                MultiMap.caseInsensitiveMultiMap().add("x-rp-grp", "master"), "x-rp-grp");
         context.assertTrue(result.isOk());
 
         List<HttpRequest> requests = result.ok();
@@ -211,7 +211,7 @@ public class PackingRequestParserTest {
                 "  ]\n" +
                 "}");
         Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data,
-                new HeadersMultiMap().add("x-rp-grp", "master"), "x-rp-grp");
+                MultiMap.caseInsensitiveMultiMap().add("x-rp-grp", "master"), "x-rp-grp");
         context.assertTrue(result.isOk());
 
         List<HttpRequest> requests = result.ok();
@@ -244,7 +244,7 @@ public class PackingRequestParserTest {
                 "  ]\n" +
                 "}");
         Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data,
-                new HeadersMultiMap()
+                MultiMap.caseInsensitiveMultiMap()
                         .add("x-user", "batman")
                         .add("x-rp-grp", "master"),
                 "x-rp-grp");
@@ -283,7 +283,7 @@ public class PackingRequestParserTest {
                 "}");
 
         result = PackingRequestParser.parseRequests(data,
-                new HeadersMultiMap()
+                MultiMap.caseInsensitiveMultiMap()
                         .add("x-user", "batman")
                         .add("x-rp-grp", "master"),
                 "x-rp-grp");
@@ -322,7 +322,7 @@ public class PackingRequestParserTest {
                 "    }\n" +
                 "  ]\n" +
                 "}");
-        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, new HeadersMultiMap()
+        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, MultiMap.caseInsensitiveMultiMap()
                 .add("x-user", "batman")
                 .add("x-age", "25"),
                 "x-rp-grp"
@@ -361,7 +361,7 @@ public class PackingRequestParserTest {
                 "    }\n" +
                 "  ]\n" +
                 "}");
-        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, new HeadersMultiMap()
+        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, MultiMap.caseInsensitiveMultiMap()
                         .add("x-rp-grp", "master")
                         .add("x-user", "batman")
                         .add("x-age", "25"),
@@ -401,7 +401,7 @@ public class PackingRequestParserTest {
                 "    }\n" +
                 "  ]\n" +
                 "}");
-        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, new HeadersMultiMap()
+        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, MultiMap.caseInsensitiveMultiMap()
                         .add("x-rp-grp", "master")
                         .add("x-user", "batman")
                         .add("x-age", "25"),
@@ -441,7 +441,7 @@ public class PackingRequestParserTest {
                 "  ]\n" +
                 "}");
 
-        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, new HeadersMultiMap()
+        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, MultiMap.caseInsensitiveMultiMap()
                 .add("x-user", "batman")
                 .add("x-level", "99")
                 .add("x-age", "55")
@@ -487,7 +487,7 @@ public class PackingRequestParserTest {
                 "    }\n" +
                 "  ]\n" +
                 "}");
-        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, new HeadersMultiMap()
+        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, MultiMap.caseInsensitiveMultiMap()
                 .add("x-user", "batman")
                 .add("x-age", "25"),
                 "x-rp-grp"
@@ -509,7 +509,7 @@ public class PackingRequestParserTest {
         context.assertEquals("25", request.getHeaders().get("x-age"));
 
         // group header present in original request
-        result = PackingRequestParser.parseRequests(data, new HeadersMultiMap()
+        result = PackingRequestParser.parseRequests(data, MultiMap.caseInsensitiveMultiMap()
                         .add("x-rp-grp", "master")
                         .add("x-user", "batman")
                         .add("x-age", "25"),

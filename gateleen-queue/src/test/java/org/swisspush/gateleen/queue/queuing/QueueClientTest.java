@@ -9,7 +9,6 @@ import io.vertx.core.eventbus.Message;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.http.HttpServerResponse;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.unit.Async;
 import io.vertx.ext.unit.TestContext;
@@ -337,7 +336,7 @@ public class QueueClientTest {
         final HttpServerRequest httpServerRequest = new DummyHttpServerRequest() {
             @Override
             public MultiMap headers() {
-                return new HeadersMultiMap();
+                return MultiMap.caseInsensitiveMultiMap();
             }
             @Override
             public HttpMethod method() {

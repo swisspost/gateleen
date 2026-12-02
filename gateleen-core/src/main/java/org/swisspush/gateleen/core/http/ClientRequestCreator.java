@@ -2,11 +2,11 @@ package org.swisspush.gateleen.core.http;
 
 import io.vertx.core.Future;
 import io.vertx.core.Handler;
+import io.vertx.core.MultiMap;
 import io.vertx.core.Promise;
 import io.vertx.core.http.HttpClient;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpMethod;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,7 +23,7 @@ public class ClientRequestCreator {
         this.selfClient = selfClient;
     }
 
-    public Future<HttpClientRequest> createClientRequest(HttpMethod method, String requestURI, HeadersMultiMap headers, long timeoutMs,
+    public Future<HttpClientRequest> createClientRequest(HttpMethod method, String requestURI, MultiMap headers, long timeoutMs,
                                                          Handler<Throwable> exceptionHandler) {
         Promise<HttpClientRequest> promise = Promise.promise();
         selfClient.request(method, requestURI).onComplete(asyncResult -> {

@@ -1,11 +1,11 @@
 package org.swisspush.gateleen.cache.fetch;
 
 import io.vertx.core.*;
+import io.vertx.core.MultiMap;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpClientResponse;
 import io.vertx.core.http.HttpMethod;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.swisspush.gateleen.core.http.ClientRequestCreator;
@@ -45,7 +45,7 @@ public class DefaultCacheDataFetcher implements CacheDataFetcher {
     }
 
     @Override
-    public Future<Result<Buffer, StatusCode>> fetchData(final String requestUri, HeadersMultiMap requestHeaders, long requestTimeoutMs) {
+    public Future<Result<Buffer, StatusCode>> fetchData(final String requestUri, MultiMap requestHeaders, long requestTimeoutMs) {
         Promise<Result<Buffer, StatusCode>> promise = Promise.promise();
 
         requestHeaders.remove(cacheControlHeader);
@@ -67,7 +67,12 @@ public class DefaultCacheDataFetcher implements CacheDataFetcher {
             cReq.headers().set("Accept", "application/json");
             cReq.headers().set(SELF_REQUEST_HEADER, "true");
             cReq.setChunked(true);
-            cReq.send(asyncResult -> {
+            cReq.send().onComplete(asyncResult -> {
+                if (asyncResult.failed()) {
+                    log.warn("Failed to send request to {}", requestUri, asyncResult.cause());
+                    promise.complete(Result.err(StatusCode.INTERNAL_SERVER_ERROR));
+                    return;
+                }
                 HttpClientResponse cRes = asyncResult.result();
                 cRes.bodyHandler(data -> {
                     if (StatusCode.OK.getStatusCode() == cRes.statusCode()) {

@@ -9,7 +9,6 @@ import io.vertx.core.buffer.Buffer;
 import io.vertx.core.eventbus.EventBus;
 import io.vertx.core.eventbus.Message;
 import io.vertx.core.http.*;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
@@ -28,8 +27,6 @@ import org.swisspush.gateleen.logging.LoggingResourceManager;
 import org.swisspush.gateleen.monitoring.MonitoringHandler;
 
 import java.util.*;
-
-import static org.mockito.Mockito.doAnswer;
 
 /**
  * Tests for the Router class
@@ -144,14 +141,11 @@ public class RouterTest {
 
         Mockito.when(message.body()).thenReturn(Buffer.buffer(eventBusMessageAsByteArray));
 
-        doAnswer(invocation -> {
-            Handler<AsyncResult<Message<Object>>> handler = (Handler<AsyncResult<Message<Object>>>) invocation.getArguments()[3];
-            handler.handle(Future.succeededFuture(message));
-            return null;
-        }).when(eventBus).request(Mockito.anyString(), Mockito.any(), Mockito.any(), Mockito.any());
+        Mockito.when(eventBus.<Object>request(Mockito.anyString(), Mockito.any()))
+                .thenReturn(Future.succeededFuture(message));
 
         Mockito.when(vertx.eventBus()).thenReturn(eventBus);
-        Mockito.when(vertx.createHttpClient()).thenReturn(Mockito.mock(HttpClient.class));
+        Mockito.when(vertx.createHttpClient()).thenReturn(Mockito.mock(HttpClientAgent.class));
         Mockito.when(vertx.sharedData()).thenReturn(Vertx.vertx().sharedData());
 
         properties = new HashMap<>();
@@ -934,7 +928,7 @@ public class RouterTest {
         response.setStatusCode(StatusCode.OK.getStatusCode());
         response.setStatusMessage(StatusCode.OK.getStatusMessage());
 
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set("x-foo", "bar");
         DummyHttpServerRequest request = buildRequest(HttpMethod.GET, "/gateleen/server/forward/to/storage", headers, Buffer.buffer(RANDOM_RESOURCE), response);
         router.route(request);
@@ -960,7 +954,7 @@ public class RouterTest {
         response.setStatusCode(StatusCode.OK.getStatusCode());
         response.setStatusMessage(StatusCode.OK.getStatusMessage());
 
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         DummyHttpServerRequest request = buildRequest(HttpMethod.GET, "/gateleen/server/forward/to/storage", headers, Buffer.buffer(RANDOM_RESOURCE), response);
         router.route(request);
 
@@ -983,7 +977,7 @@ public class RouterTest {
         response.setStatusCode(StatusCode.OK.getStatusCode());
         response.setStatusMessage(StatusCode.OK.getStatusMessage());
 
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set("x-foo", "99");
         DummyHttpServerRequest request = buildRequest(HttpMethod.PUT, "/gateleen/server/forward/to/nowhere", headers, Buffer.buffer(RANDOM_RESOURCE), response);
         router.route(request);
@@ -1013,7 +1007,7 @@ public class RouterTest {
         response.setStatusCode(StatusCode.OK.getStatusCode());
         response.setStatusMessage(StatusCode.OK.getStatusMessage());
 
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set("x-foo", "999");
         DummyHttpServerRequest request = buildRequest(HttpMethod.PUT, "/gateleen/server/forward/to/nowhere", headers, Buffer.buffer(RANDOM_RESOURCE), response);
         router.route(request);
@@ -1040,7 +1034,7 @@ public class RouterTest {
         response.setStatusCode(StatusCode.OK.getStatusCode());
         response.setStatusMessage(StatusCode.OK.getStatusMessage());
 
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set("x-foo", "A");
         DummyHttpServerRequest request = buildRequest(HttpMethod.GET, "/gateleen/server/forward/to/backend", headers, Buffer.buffer(RANDOM_RESOURCE), response);
         router.route(request);
@@ -1065,7 +1059,7 @@ public class RouterTest {
         response.setStatusCode(StatusCode.OK.getStatusCode());
         response.setStatusMessage(StatusCode.OK.getStatusMessage());
 
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set("x-foo", "X");
         DummyHttpServerRequest request = buildRequest(HttpMethod.GET, "/gateleen/server/forward/to/backend", headers, Buffer.buffer(RANDOM_RESOURCE), response);
         router.route(request);
@@ -1106,7 +1100,7 @@ public class RouterTest {
 
             @Override
             public MultiMap params() {
-                return new HeadersMultiMap();
+                return MultiMap.caseInsensitiveMultiMap();
             }
 
             @Override

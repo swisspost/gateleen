@@ -1,17 +1,11 @@
 package org.swisspush.gateleen.routing;
 
-import io.vertx.core.AsyncResult;
 import io.vertx.core.Future;
-import io.vertx.core.Handler;
-import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpClientRequest;
 
 import java.util.concurrent.atomic.AtomicBoolean;
-
-import static io.vertx.core.Future.succeededFuture;
-
 
 /**
  * Gateleen internal requests (e.g. from schedulers or delegates) often
@@ -54,75 +48,30 @@ public class AutomaticChunkedRequestTransfer extends AbstractChunkedTransfer<Htt
         return delegate.isChunked();
     }
 
-    private void write_(Buffer data, Handler<AsyncResult<Void>> handler) {
-        /* only now we know for sure that there IS a body. */
-        Future.<Void>succeededFuture().<Void>compose((Void nil) -> {
-            // setChunked() synchronizes internally, so call it only for the first buffer.
-            if (firstBuffer.getAndSet(false)) {
-                enableChunkedTransfer();
-            }
-            // Delegate
-            return delegate.write(data);
-        }).onFailure((Throwable ex) -> {
-            log.trace("write failed: {} {}", delegate.getMethod(), delegate.getURI(), ex);
-            publishError(ex, handler);
-        });
-    }
-
-    private void end_(Buffer data, Handler<AsyncResult<Void>> handler) {
-        Future.<Void>succeededFuture().<Object>map((Void nil) -> {
-            if (data != null) { /* send WITH data */
-                return delegate.end(data);
-            } else { /* send WITHOUT data */
-                return delegate.send();
-            }
-        }).<Void>map((Object unused) -> {
-            handler.handle(succeededFuture());
-            return null;
-        }).<Void>onFailure((Throwable ex) -> {
-            log.trace("end failed: {} {}", delegate.getMethod(), delegate.getURI(), ex);
-            publishError(ex, handler);
-        });
-    }
-
     @Override
     public Future<Void> write(Buffer data) {
-        var p = Promise.<Void>promise();
-        write_(data, p);
-        return p.future();
-    }
-
-    @Override
-    public void write(Buffer data, Handler<AsyncResult<Void>> handler) {
-        write_(data, handler);
-    }
-
-    @Override
-    public void end(Buffer data, Handler<AsyncResult<Void>> handler) {
-        var p = Promise.<Void>promise();
-        end_(data, p);
-        p.future().onComplete(handler);
+        if (firstBuffer.getAndSet(false)) {
+            enableChunkedTransfer();
+        }
+        return delegate.write(data).onFailure(ex -> {
+            log.trace("write failed: {} {}", delegate.getMethod(), delegate.getURI(), ex);
+            publishError(ex, null);
+        });
     }
 
     @Override
     public Future<Void> end() {
-        var p = Promise.<Void>promise();
-        end_(null, p);
-        return p.future();
+        return delegate.end().onFailure(ex -> {
+            log.trace("end failed: {} {}", delegate.getMethod(), delegate.getURI(), ex);
+            publishError(ex, null);
+        });
     }
 
     @Override
     public Future<Void> end(Buffer data) {
-        var p = Promise.<Void>promise();
-        end_(data, p);
-        return p.future();
+        return delegate.end(data).onFailure(ex -> {
+            log.trace("end failed: {} {}", delegate.getMethod(), delegate.getURI(), ex);
+            publishError(ex, null);
+        });
     }
-
-    @Override
-    public void end(Handler<AsyncResult<Void>> handler) {
-        var p = Promise.<Void>promise();
-        end_(null, p);
-        p.future().onComplete(handler);
-    }
-
 }

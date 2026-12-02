@@ -422,13 +422,13 @@ public class QueueProcessor {
                     if (durationMs > 16) logger.debug("Creating buffer of size {} took {}ms", payload.length(), durationMs);
                     return payload;
                 }, false).compose((Buffer payload) -> {
-                    request1.send(payload, httpAsyncHandler);
+                    request1.send(payload).onComplete(httpAsyncHandler);
                     return succeededFuture();
                 }).onFailure((Throwable ex) -> {
                     httpAsyncHandler.handle(failedFuture(ex));
                 });
             } else {
-                request1.send(httpAsyncHandler);
+                request1.send().onComplete(httpAsyncHandler);
             }
         });
 

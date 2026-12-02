@@ -285,12 +285,10 @@ public class Rule {
         final HttpClientOptions options = new HttpClientOptions()
                 .setDefaultHost(getHost())
                 .setDefaultPort(getPort())
-                .setMaxPoolSize(getPoolSize())
                 .setConnectTimeout(getTimeout())
                 .setKeepAlive(isKeepAlive())
                 .setKeepAliveTimeout(getKeepAliveTimeout())
                 .setPipelining(false)
-                .setMaxWaitQueueSize(getMaxWaitQueueSize())
                 // use a static instance.
                 .setInitialSettings(htt2Settings);
         if ("https".equals(getScheme())) {

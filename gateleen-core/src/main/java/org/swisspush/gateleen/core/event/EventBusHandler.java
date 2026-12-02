@@ -154,7 +154,7 @@ public class EventBusHandler extends ConfigurationResourceConsumer {
                     requestLog.debug("Request content type is {}", contentType);
                     if (HttpMethod.GET == request.method() || Boolean.TRUE.toString().equals(request.headers().get(SYNC))) {
                         requestLog.debug("This is a synchronous request");
-                        vertx.eventBus().request(address, message, new DeliveryOptions().setSendTimeout(TIMEOUT), (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+                        vertx.eventBus().<JsonObject>request(address, message, new DeliveryOptions().setSendTimeout(TIMEOUT)).onComplete(reply -> {
                             HttpServerResponse rsp = request.response();
                             if (reply.succeeded()) {
                                 requestLog.debug("Got response");
@@ -221,7 +221,7 @@ public class EventBusHandler extends ConfigurationResourceConsumer {
      */
     public void install(Router router) {
         SockJSBridgeOptions bridgeOptions = buildBridgeOptions();
-        router.mountSubRouter(sockPath, SockJSHandler.create(vertx, getSockJSHandlerOptions()).bridge(bridgeOptions, be -> {
+        router.route(sockPath).subRouter(SockJSHandler.create(vertx, getSockJSHandlerOptions()).bridge(bridgeOptions, be -> {
             log.debug("SockJS bridge event: {}", be.type().toString());
             if(!websocketConnectionsEnabled && BridgeEventType.SOCKET_CREATED == be.type()){
                 log.info("WebSocket connections are disabled. Not allowing another connection");

@@ -3,7 +3,6 @@ package org.swisspush.gateleen.core.http;
 import io.vertx.core.*;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.*;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.swisspush.gateleen.core.exception.GateleenExceptionFactory;
@@ -22,7 +21,7 @@ public class LocalHttpServerResponse extends BufferBridge implements FastFailHtt
     private int statusCode;
     private String statusMessage;
     private static final String EMPTY = "";
-    private MultiMap headers = new HeadersMultiMap();
+    private MultiMap headers = MultiMap.caseInsensitiveMultiMap();
     private boolean chunked = false;
     private boolean bound = false;
     private boolean closed = false;
