@@ -21,7 +21,7 @@ import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.http.HttpServerResponse;
 import io.vertx.core.http.HttpVersion;
 import io.vertx.core.json.JsonObject;
-import io.vertx.core.streams.Pump;
+import io.vertx.core.streams.Pipe;
 import io.vertx.ext.web.RoutingContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -716,7 +716,7 @@ public class Forwarder extends AbstractForwarder {
         }
         if (responseStarted) {
             // A partially streamed response cannot be replaced with an HTTP error.
-            response.close();
+            response.reset();
         } else {
             respondError(ctx.dnReq, ctx.upReq == null ? StatusCode.TIMEOUT : BAD_GATEWAY, newErrorId());
         }
@@ -902,7 +902,7 @@ public class Forwarder extends AbstractForwarder {
         ctx.poolWaitTimerId = poolWaitTimerId;
 
         /* initiate request to target server */
-        client.request(ctx.dnReq.method(), ctx.upstream.port, ctx.upstream.host, ctx.targetUri, ev -> {
+        client.request(ctx.dnReq.method(), ctx.upstream.port, ctx.upstream.host, ctx.targetUri).onComplete(ev -> {
             if (ctx.finished.get() || !responded.compareAndSet(false, true)) {
                 /* The request already finished (pool-wait 504, request-wide deadline or another
                  * terminal path) — abandon the connection we just obtained so it is returned
@@ -1114,7 +1114,7 @@ public class Forwarder extends AbstractForwarder {
                     if (ctx.dnReq.response().ended() || isResponseStarted(ctx)) {
                         ctx.log.info("{}: Response already written. Not sure about the state. Closing server connection for stability reason",
                                 ctx.targetUri);
-                        ctx.dnReq.response().close();
+                        ctx.dnReq.response().reset();
                     } else {
                         respondError(ctx.dnReq, ex instanceof TimeoutException ? StatusCode.TIMEOUT : SERVICE_UNAVAILABLE, newErrorId());
                     }
@@ -1122,7 +1122,7 @@ public class Forwarder extends AbstractForwarder {
                 }
             }
         });
-        ctx.upReq.response(ev -> {
+        ctx.upReq.response().onComplete(ev -> {
             if (ctx.finished.get() || ctx.upReq != upstreamRequest) {
                 if (ev.succeeded()) {
                     ev.result().resume();
@@ -1228,7 +1228,7 @@ public class Forwarder extends AbstractForwarder {
             // --> we need to wrap the client-Request to catch up the first (body)-buffer and "setChucked(true)" in advance and just-in-time.
             AutomaticChunkedRequestTransfer cReqWrapped = new AutomaticChunkedRequestTransfer(vertx, ctx.upReq, "Chunked transfer of the upstream request");
 
-            ctx.dnReq.exceptionHandler(t -> {
+            final Handler<Throwable> onDownstreamRequestFailure = t -> {
                 ctx.log.info("Exception during forwarding - closing (forwarding) client connection", t);
                 HttpConnection connection = ctx.upReq.connection();
                 if (connection != null) {
@@ -1237,10 +1237,10 @@ public class Forwarder extends AbstractForwarder {
                     ctx.log.warn("There's no connection we could close in {}, gateleen wishes your request a happy timeout ({})",
                             ctx.upReq.getClass(), ctx.dnReq.uri());
                 }
-            });
+            };
+            ctx.dnReq.exceptionHandler(onDownstreamRequestFailure);
 
             final LoggingWriteStream loggingWriteStream = new LoggingWriteStream(cReqWrapped, ctx.loggingHandler, true);
-            final Pump pump = Pump.pump(ctx.dnReq, loggingWriteStream);
             if (ctx.dnReq.isEnded()) {
                 // since Vert.x 3.6.0 it can happen that requests without body (e.g. a GET) are ended even while in paused-State
                 // Setting the endHandler would then lead to an Exception
@@ -1248,8 +1248,15 @@ public class Forwarder extends AbstractForwarder {
                 // so we now check if the request already is ended before installing an endHandler
                 ctx.upReq.send();
             } else {
-                ctx.dnReq.endHandler(v -> ctx.upReq.send());
-                pump.start();
+                // The pipe replaces the exception handler of the downstream request, so failures are handled
+                // here. It must not end the upstream request on failure: that would make an aborted
+                // (e.g. chunked) upload look complete to the backend.
+                ctx.dnReq.pipe().endOnFailure(false).to(loggingWriteStream).onFailure(error -> {
+                    ctx.log.warn("Failed to transfer the upstream request body", error);
+                    if (!ctx.finished.get()) {
+                        onDownstreamRequestFailure.handle(error);
+                    }
+                });
             }
         } else {
             // we already have the body complete in-memory - so we can use Content-Length header and avoid chunked transfer
@@ -1286,18 +1293,22 @@ public class Forwarder extends AbstractForwarder {
             AtomicBoolean completed = new AtomicBoolean();
             Handler<Void> retry = ignored -> {
                 if (completed.compareAndSet(false, true)) {
-                    if (ctx.finished.get()) {
-                        return;
-                    }
-                    // Draining may have consumed the remaining budget after the response head.
-                    if (!mayRetry(ctx, maxAttempts)) {
-                        expireRequest(ctx, "Insufficient retry budget after draining HTTP " + rsp.statusCode());
-                        return;
-                    }
-                    ctx.attempt++;
-                    ctx.log.info("Retrying request (attempt {}) to {}://{}{} after HTTP {}",
-                            ctx.attempt, rule.getScheme(), ctx.upstream.target, ctx.targetUri, rsp.statusCode());
-                    sendToTarget(ctx);
+                    // Vert.x releases the connection to the pool only after the end handler returned;
+                    // retry on the next event loop turn so that the connection can be reused.
+                    vertx.runOnContext(nothing -> {
+                        if (ctx.finished.get()) {
+                            return;
+                        }
+                        // Draining may have consumed the remaining budget after the response head.
+                        if (!mayRetry(ctx, maxAttempts)) {
+                            expireRequest(ctx, "Insufficient retry budget after draining HTTP " + rsp.statusCode());
+                            return;
+                        }
+                        ctx.attempt++;
+                        ctx.log.info("Retrying request (attempt {}) to {}://{}{} after HTTP {}",
+                                ctx.attempt, rule.getScheme(), ctx.upstream.target, ctx.targetUri, rsp.statusCode());
+                        sendToTarget(ctx);
+                    });
                 }
             };
             rsp.exceptionHandler(ex -> {
@@ -1387,9 +1398,11 @@ public class Forwarder extends AbstractForwarder {
                 new AutomaticChunkedResponseTransfer(ctx.dnRsp, upstreamResponseIsChunked, "Chunked transfer of the downstream response"),
                 ctx.loggingHandler,
                 false);
-        final Pump pump = Pump.pump(ctx.upRes, loggingWriteStream);
+        final Pipe<Buffer> responsePipe;
         try {
-            ctx.upRes.endHandler(nothing -> onUpstreamResponseEnd(nothing, ctx));
+            // The pipe installs its own end handler on the upstream response, so the end of the
+            // response is handled once the pipe completes (below), not via ctx.upRes.endHandler().
+            responsePipe = ctx.upRes.pipe().endOnComplete(false);
         } catch (IllegalStateException ex) {
             ctx.log.warn("cRes.endHandler() failed", ex);
             finishRequest(ctx, INTERNAL_SERVER_ERROR.getStatusCode(), "cRes.endHandler() failed: " + ex.getMessage());
@@ -1400,11 +1413,18 @@ public class Forwarder extends AbstractForwarder {
         // backend status. Rejections above complete them with Gateleen's error status instead.
         completeRequestMetrics(ctx, ctx.upRes.statusCode());
         ctx.responseStarted = true;
-        pump.start();
+        // Do not end the downstream response by the pipe: onUpstreamResponseEnd() does it (after
+        // logging and finishing the request).
+        responsePipe.to(loggingWriteStream).onComplete(result -> {
+            if (result.succeeded()) {
+                onUpstreamResponseEnd(null, ctx);
+            } else {
+                ctx.log.warn("Failed to transfer the upstream response body", result.cause());
+            }
+        });
 
         Consumer<String> unpump = (String dbgHint2) -> {
             // disconnect the clientResponse from the Pump and resume this (probably paused-by-pump) stream to keep it alive
-            pump.stop();
             try {
                 ctx.upRes.handler(this::doNothing);
             } catch (IllegalStateException ieks) {
@@ -1426,7 +1446,7 @@ public class Forwarder extends AbstractForwarder {
             unpump.accept("Unpump after failure to read the upstream response");
             error("Problem with backend: " + exception.getMessage(), ctx);
             if (isResponseStarted(ctx)) {
-                ctx.dnReq.response().close();
+                ctx.dnReq.response().reset();
             } else {
                 respondError(ctx.dnReq, INTERNAL_SERVER_ERROR, newErrorId());
             }

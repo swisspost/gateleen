@@ -6,17 +6,20 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.vertx.core.*;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.EventBus;
 import io.vertx.core.eventbus.Message;
 import io.vertx.core.http.*;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
+import io.vertx.core.internal.http.HttpServerRequestInternal;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.AdditionalAnswers;
 import org.mockito.Mockito;
+import org.mockito.stubbing.Answer;
 import org.swisspush.gateleen.core.configuration.ConfigurationResourceManager;
 import org.swisspush.gateleen.core.http.DummyHttpServerRequest;
 import org.swisspush.gateleen.core.http.DummyHttpServerResponse;
@@ -27,9 +30,9 @@ import org.swisspush.gateleen.logging.LoggingResource;
 import org.swisspush.gateleen.logging.LoggingResourceManager;
 import org.swisspush.gateleen.monitoring.MonitoringHandler;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.*;
-
-import static org.mockito.Mockito.doAnswer;
 
 /**
  * Tests for the Router class
@@ -144,14 +147,11 @@ public class RouterTest {
 
         Mockito.when(message.body()).thenReturn(Buffer.buffer(eventBusMessageAsByteArray));
 
-        doAnswer(invocation -> {
-            Handler<AsyncResult<Message<Object>>> handler = (Handler<AsyncResult<Message<Object>>>) invocation.getArguments()[3];
-            handler.handle(Future.succeededFuture(message));
-            return null;
-        }).when(eventBus).request(Mockito.anyString(), Mockito.any(), Mockito.any(), Mockito.any());
+        Mockito.when(eventBus.<Object>request(Mockito.anyString(), Mockito.any(), Mockito.any(DeliveryOptions.class)))
+                .thenReturn(Future.succeededFuture(message));
 
         Mockito.when(vertx.eventBus()).thenReturn(eventBus);
-        Mockito.when(vertx.createHttpClient()).thenReturn(Mockito.mock(HttpClient.class));
+        Mockito.when(vertx.createHttpClient()).thenReturn(Mockito.mock(HttpClientAgent.class));
         Mockito.when(vertx.sharedData()).thenReturn(Vertx.vertx().sharedData());
 
         properties = new HashMap<>();
@@ -159,7 +159,12 @@ public class RouterTest {
         loggingResourceManager = Mockito.mock(LoggingResourceManager.class);
         Mockito.when(loggingResourceManager.getLoggingResource()).thenReturn(new LoggingResource());
         monitoringHandler = Mockito.mock(MonitoringHandler.class);
-        httpClient = Mockito.mock(HttpClient.class);
+        httpClient = Mockito.mock(HttpClientAgent.class);
+        Mockito.when(httpClient.request(Mockito.any(HttpMethod.class), Mockito.anyInt(), Mockito.anyString(), Mockito.anyString()))
+                .thenReturn(Future.<HttpClientRequest>failedFuture("No backend available in test setup"));
+        Mockito.when(vertx.createHttpClient(Mockito.any(HttpClientOptions.class))).thenReturn((HttpClientAgent) httpClient);
+        Mockito.when(vertx.createHttpClient(Mockito.any(HttpClientOptions.class), Mockito.any(PoolOptions.class)))
+                .thenReturn((HttpClientAgent) httpClient);
         meterRegistry = new SimpleMeterRegistry();
 
         serverUrl = "/gateleen/server";
@@ -172,7 +177,12 @@ public class RouterTest {
     }
 
     private RouterBuilder routerBuilder() {
-        return Router.builder()
+        return new RouterBuilder() {
+            @Override
+            public Router build() {
+                return routingWithInternalRequests(super.build());
+            }
+        }
                 .withVertx(vertx)
                 .withStorage(storage)
                 .withProperties(properties)
@@ -185,6 +195,34 @@ public class RouterTest {
                 .withUserProfilePath(userProfilePath)
                 .withInfo(info)
                 .withStoragePort(storagePort);
+    }
+
+    /**
+     * The vertx-web router casts every incoming request to {@link HttpServerRequestInternal}, which the
+     * dummy requests (implementing only {@link HttpServerRequest}) are not. Requests are therefore wrapped
+     * in an {@link HttpServerRequestInternal} mock delegating to the dummy request before being routed.
+     */
+    private static Router routingWithInternalRequests(Router router) {
+        return Mockito.mock(Router.class, invocation -> {
+            Object[] args = invocation.getArguments();
+            if ("route".equals(invocation.getMethod().getName()) && args.length == 1 && args[0] instanceof HttpServerRequest) {
+                router.route(internalRequest((HttpServerRequest) args[0]));
+                return null;
+            }
+            return AdditionalAnswers.delegatesTo(router).answer(invocation);
+        });
+    }
+
+    private static HttpServerRequestInternal internalRequest(HttpServerRequest request) {
+        Answer<Object> delegating = AdditionalAnswers.delegatesTo(request);
+        return Mockito.mock(HttpServerRequestInternal.class, invocation -> {
+            Method method = invocation.getMethod();
+            // Concrete methods declared by HttpServerRequestInternal itself do not exist on the dummy request
+            if (method.getDeclaringClass() == HttpServerRequestInternal.class && !Modifier.isAbstract(method.getModifiers())) {
+                return invocation.callRealMethod();
+            }
+            return delegating.answer(invocation);
+        });
     }
 
     private void assertNoCountersIncremented(TestContext context) {
@@ -934,7 +972,7 @@ public class RouterTest {
         response.setStatusCode(StatusCode.OK.getStatusCode());
         response.setStatusMessage(StatusCode.OK.getStatusMessage());
 
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set("x-foo", "bar");
         DummyHttpServerRequest request = buildRequest(HttpMethod.GET, "/gateleen/server/forward/to/storage", headers, Buffer.buffer(RANDOM_RESOURCE), response);
         router.route(request);
@@ -960,7 +998,7 @@ public class RouterTest {
         response.setStatusCode(StatusCode.OK.getStatusCode());
         response.setStatusMessage(StatusCode.OK.getStatusMessage());
 
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         DummyHttpServerRequest request = buildRequest(HttpMethod.GET, "/gateleen/server/forward/to/storage", headers, Buffer.buffer(RANDOM_RESOURCE), response);
         router.route(request);
 
@@ -983,7 +1021,7 @@ public class RouterTest {
         response.setStatusCode(StatusCode.OK.getStatusCode());
         response.setStatusMessage(StatusCode.OK.getStatusMessage());
 
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set("x-foo", "99");
         DummyHttpServerRequest request = buildRequest(HttpMethod.PUT, "/gateleen/server/forward/to/nowhere", headers, Buffer.buffer(RANDOM_RESOURCE), response);
         router.route(request);
@@ -1013,7 +1051,7 @@ public class RouterTest {
         response.setStatusCode(StatusCode.OK.getStatusCode());
         response.setStatusMessage(StatusCode.OK.getStatusMessage());
 
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set("x-foo", "999");
         DummyHttpServerRequest request = buildRequest(HttpMethod.PUT, "/gateleen/server/forward/to/nowhere", headers, Buffer.buffer(RANDOM_RESOURCE), response);
         router.route(request);
@@ -1040,14 +1078,14 @@ public class RouterTest {
         response.setStatusCode(StatusCode.OK.getStatusCode());
         response.setStatusMessage(StatusCode.OK.getStatusMessage());
 
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set("x-foo", "A");
         DummyHttpServerRequest request = buildRequest(HttpMethod.GET, "/gateleen/server/forward/to/backend", headers, Buffer.buffer(RANDOM_RESOURCE), response);
         router.route(request);
 
-        // we expect a status code 500 because of a NullPointerException in the test setup
+        // we expect a status code 503 because the client mock fails to connect to the backend
         // however, this means that the headersFilter evaluation did not return a 400 Bad Request
-        context.assertEquals(StatusCode.INTERNAL_SERVER_ERROR.getStatusCode(), request.response().getStatusCode(), "StatusCode should be 500");
+        context.assertEquals(StatusCode.SERVICE_UNAVAILABLE.getStatusCode(), request.response().getStatusCode(), "StatusCode should be 503");
     }
 
     @Test
@@ -1065,7 +1103,7 @@ public class RouterTest {
         response.setStatusCode(StatusCode.OK.getStatusCode());
         response.setStatusMessage(StatusCode.OK.getStatusMessage());
 
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set("x-foo", "X");
         DummyHttpServerRequest request = buildRequest(HttpMethod.GET, "/gateleen/server/forward/to/backend", headers, Buffer.buffer(RANDOM_RESOURCE), response);
         router.route(request);
@@ -1106,7 +1144,7 @@ public class RouterTest {
 
             @Override
             public MultiMap params() {
-                return new HeadersMultiMap();
+                return MultiMap.caseInsensitiveMultiMap();
             }
 
             @Override

@@ -48,7 +48,7 @@ public class RouteRetryExclusionTest {
     public void tearDown(TestContext ctx) {
         restoreProperty(ForwarderRetryPolicy.RETRIES_BY_STATUS_PROPERTY, previousStatuses);
         restoreProperty(ForwarderRetryPolicy.RETRY_EXCLUDE_PATTERN_PROPERTY, previousExclude);
-        vertx.close(ctx.asyncAssertSuccess());
+        vertx.close().onComplete(ctx.asyncAssertSuccess());
     }
 
     /**

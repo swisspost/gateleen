@@ -12,6 +12,7 @@ import org.swisspush.gateleen.routing.RouterConfiguration;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -78,10 +79,11 @@ public class DefaultOAuthProvider implements OAuthProvider {
 
     private OAuthDelegate buildOAuthDelegate(OAuthConfiguration oAuthConfiguration) {
         OAuth2Options credentials = new OAuth2Options()
-                .setFlow(oAuthConfiguration.flowType())
                 .setClientId(oAuthConfiguration.clientId())
                 .setClientSecret(oAuthConfiguration.clientSecret())
-                .setSupportedGrantTypes(oAuthConfiguration.supportedGrantTypes())
+                .setSupportedGrantTypes(oAuthConfiguration.supportedGrantTypes() != null
+                        ? oAuthConfiguration.supportedGrantTypes()
+                        : List.of(oAuthConfiguration.flowType().getGrantType()))
                 .setAuthorizationPath(oAuthConfiguration.authPath())
                 .setTokenPath(oAuthConfiguration.tokenPath())
                 .setSite(oAuthConfiguration.site());

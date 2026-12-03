@@ -7,7 +7,6 @@ import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.http.HttpServerResponse;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.unit.TestContext;
@@ -70,7 +69,7 @@ public class CacheHandlerTest {
 
         // custom cache control header
         cacheHandler = new CacheHandler(dataFetcher, cacheStorage, "/playground/server/cache", "x-cache-control");
-        headers = new HeadersMultiMap();
+        headers = MultiMap.caseInsensitiveMultiMap();
         headers.add("x-cache-control", "max-age=120");
         Request getRequestWithCustomCacheControlHeaders = new Request(HttpMethod.GET, "/some/path", headers, response);
         context.assertTrue(cacheHandler.handle(getRequestWithCustomCacheControlHeaders));

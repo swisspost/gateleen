@@ -81,7 +81,7 @@ public class RedisReducedPropagationStorage implements ReducedPropagationStorage
 
         try {
             String queueRequestStr = queueRequest.encode();
-            redisProvider.redis().onSuccess(redisAPI -> redisAPI.hset(Arrays.asList(QUEUE_REQUESTS, queue, queueRequestStr), reply -> {
+            redisProvider.redis().onSuccess(redisAPI -> redisAPI.hset(Arrays.asList(QUEUE_REQUESTS, queue, queueRequestStr)).onComplete(reply -> {
                 if (reply.failed()) {
                     String message = "Failed to store request for queue '" + queue + "'. Cause: " + logCause(reply);
                     log.error(message);
@@ -109,7 +109,7 @@ public class RedisReducedPropagationStorage implements ReducedPropagationStorage
             return promise.future();
         }
 
-        redisProvider.redis().onSuccess(redisAPI -> redisAPI.hget(QUEUE_REQUESTS, queue, reply -> {
+        redisProvider.redis().onSuccess(redisAPI -> redisAPI.hget(QUEUE_REQUESTS, queue).onComplete(reply -> {
             if (reply.failed()) {
                 String message = "get queue request '" + queue + "' from hash '" + QUEUE_REQUESTS + "' resulted in cause " + logCause(reply);
                 log.error(message);
@@ -144,7 +144,7 @@ public class RedisReducedPropagationStorage implements ReducedPropagationStorage
             return promise.future();
         }
 
-        redisProvider.redis().onSuccess(redisAPI -> redisAPI.hdel(Arrays.asList(QUEUE_REQUESTS, queue), reply -> {
+        redisProvider.redis().onSuccess(redisAPI -> redisAPI.hdel(Arrays.asList(QUEUE_REQUESTS, queue)).onComplete(reply -> {
             if (reply.failed()) {
                 String message = "Failed to remove request for queue '" + queue + "'. Cause: " + logCause(reply);
                 log.error(message);

@@ -4,7 +4,7 @@ import com.google.common.base.Splitter;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServerRequest;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
+import io.vertx.core.MultiMap;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.slf4j.Logger;
@@ -117,7 +117,7 @@ public class CacheHandler {
 
     private void updateCacheAndRespond(final HttpServerRequest request, String cacheIdentifier, Long expireMs){
         log.debug("Request to {} not found in cache storage, going to fetch it.", request.uri());
-        HeadersMultiMap headersMultiMap = new HeadersMultiMap();
+        MultiMap headersMultiMap = MultiMap.caseInsensitiveMultiMap();
         headersMultiMap.addAll(request.headers());
         dataFetcher.fetchData(request.uri(), headersMultiMap, TIMEOUT_MS).onComplete(event -> {
             if(event.failed()) {

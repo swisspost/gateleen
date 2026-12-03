@@ -1,9 +1,9 @@
 package org.swisspush.gateleen.queue.queuing.splitter;
 
 import io.vertx.core.Vertx;
+import io.vertx.core.MultiMap;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpServerRequest;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.unit.Async;
 import io.vertx.ext.unit.TestContext;
@@ -114,7 +114,7 @@ public class QueueSplitterImplTest {
 
             // Then
             HttpServerRequest request = mock(HttpServerRequest.class);
-            when(request.headers()).thenReturn(new HeadersMultiMap());
+            when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
             context.assertEquals("another-queue", queueSplitter.convertToSubQueue("another-queue", request));
             async.complete();
         });
@@ -229,45 +229,45 @@ public class QueueSplitterImplTest {
             HttpServerRequest request = mock(HttpServerRequest.class);
 
             //turn ON
-            when(request.headers()).thenReturn(new HeadersMultiMap().add(NUMBER_OF_STATIC_QUEUES, "3"));
+            when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add(NUMBER_OF_STATIC_QUEUES, "3"));
             context.assertEquals("my-other-queue-1-Q1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1-Q2", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1-Q3", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1-Q1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
 
             //turn OFF by set to 0
-            when(request.headers()).thenReturn(new HeadersMultiMap().add(NUMBER_OF_STATIC_QUEUES, "0"));
+            when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add(NUMBER_OF_STATIC_QUEUES, "0"));
             context.assertEquals("my-other-queue-1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
 
             //turn ON Again
-            when(request.headers()).thenReturn(new HeadersMultiMap().add(NUMBER_OF_STATIC_QUEUES, "2"));
+            when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add(NUMBER_OF_STATIC_QUEUES, "2"));
             context.assertEquals("my-other-queue-1-Q1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1-Q2", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1-Q1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1-Q2", queueSplitter.convertToSubQueue("my-other-queue-1", request));
 
             // Empty header
-            when(request.headers()).thenReturn(new HeadersMultiMap());
+            when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
             context.assertEquals("my-other-queue-1-Q1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1-Q2", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1-Q1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1-Q2", queueSplitter.convertToSubQueue("my-other-queue-1", request));
 
             //Wrong header
-            when(request.headers()).thenReturn(new HeadersMultiMap().add(NUMBER_OF_STATIC_QUEUES, "X"));
+            when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add(NUMBER_OF_STATIC_QUEUES, "X"));
             context.assertEquals("my-other-queue-1-Q1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1-Q2", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1-Q1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1-Q2", queueSplitter.convertToSubQueue("my-other-queue-1", request));
 
             //turn OFF by set to 1
-            when(request.headers()).thenReturn(new HeadersMultiMap().add(NUMBER_OF_STATIC_QUEUES, "1"));
+            when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add(NUMBER_OF_STATIC_QUEUES, "1"));
             context.assertEquals("my-other-queue-1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
 
             // Empty header, remain OfFF
-            when(request.headers()).thenReturn(new HeadersMultiMap());
+            when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
             context.assertEquals("my-other-queue-1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             context.assertEquals("my-other-queue-1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
             async.complete();
@@ -283,7 +283,7 @@ public class QueueSplitterImplTest {
 
     private void verifySplitWithDynamicExecuted(TestContext context) {
         HttpServerRequest request = mock(HttpServerRequest.class);
-        when(request.headers()).thenReturn(new HeadersMultiMap().add(NUMBER_OF_STATIC_QUEUES, "5"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add(NUMBER_OF_STATIC_QUEUES, "5"));
         context.assertEquals("my-other-queue-1-Q1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
         context.assertEquals("my-other-queue-2-Q1", queueSplitter.convertToSubQueue("my-other-queue-2", request));
         context.assertEquals("my-other-queue-1-Q2", queueSplitter.convertToSubQueue("my-other-queue-1", request));
@@ -296,12 +296,12 @@ public class QueueSplitterImplTest {
 
     private void verifySplitWithDynamicExecutedWithUpdate(TestContext context) {
         HttpServerRequest request = mock(HttpServerRequest.class);
-        when(request.headers()).thenReturn(new HeadersMultiMap().add(NUMBER_OF_STATIC_QUEUES, "3"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add(NUMBER_OF_STATIC_QUEUES, "3"));
         context.assertEquals("my-other-queue-1-Q1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
         context.assertEquals("my-other-queue-1-Q2", queueSplitter.convertToSubQueue("my-other-queue-1", request));
         context.assertEquals("my-other-queue-1-Q3", queueSplitter.convertToSubQueue("my-other-queue-1", request));
         context.assertEquals("my-other-queue-1-Q1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
-        when(request.headers()).thenReturn(new HeadersMultiMap().add(NUMBER_OF_STATIC_QUEUES, "2"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add(NUMBER_OF_STATIC_QUEUES, "2"));
         context.assertEquals("my-other-queue-1-Q1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
         context.assertEquals("my-other-queue-1-Q2", queueSplitter.convertToSubQueue("my-other-queue-1", request));
         context.assertEquals("my-other-queue-1-Q1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
@@ -316,9 +316,9 @@ public class QueueSplitterImplTest {
     private void verifySplitWithDynamicNotExecuted(TestContext context) {
         HttpServerRequest request = mock(HttpServerRequest.class);
         context.assertEquals("my-other-queue-1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
-        when(request.headers()).thenReturn(new HeadersMultiMap().add(NUMBER_OF_STATIC_QUEUES, "Not A Number"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add(NUMBER_OF_STATIC_QUEUES, "Not A Number"));
         context.assertEquals("my-other-queue-1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
-        when(request.headers()).thenReturn(new HeadersMultiMap().add(NUMBER_OF_STATIC_QUEUES, "1"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add(NUMBER_OF_STATIC_QUEUES, "1"));
         context.assertEquals("my-other-queue-1", queueSplitter.convertToSubQueue("my-other-queue-1", request));
     }
 
@@ -331,26 +331,26 @@ public class QueueSplitterImplTest {
 
     private void verifySplitWithHeaderExecuted(TestContext context) {
         HttpServerRequest request = mock(HttpServerRequest.class);
-        when(request.headers()).thenReturn(new HeadersMultiMap().add("x-rp-deviceid", "A1B2C3D4E5F6"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("x-rp-deviceid", "A1B2C3D4E5F6"));
         context.assertEquals("my-queue-2+A1B2C3D4E5F6", queueSplitter.convertToSubQueue("my-queue-2", request));
     }
 
     private void verifySplitWithHeaderNotExecuted(TestContext context) {
         HttpServerRequest request = mock(HttpServerRequest.class);
-        when(request.headers()).thenReturn(new HeadersMultiMap().add("x-rp-deviceid", "A1B2C3D4E5F6"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("x-rp-deviceid", "A1B2C3D4E5F6"));
         context.assertEquals("my-queue-2", queueSplitter.convertToSubQueue("my-queue-2", request));
     }
 
     private void verifySplitWithUrlExecuted(TestContext context) {
         HttpServerRequest request = mock(HttpServerRequest.class);
-        when(request.headers()).thenReturn(new HeadersMultiMap());
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         when(request.uri()).thenReturn("/path1/path2/path3/path4/");
         context.assertEquals("my-queue-a_path2", queueSplitter.convertToSubQueue("my-queue-a", request));
     }
 
     private void verifySplitWithUrlNotExecuted(TestContext context) {
         HttpServerRequest request = mock(HttpServerRequest.class);
-        when(request.headers()).thenReturn(new HeadersMultiMap());
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         when(request.uri()).thenReturn("/path1/path2/path3/path4/");
         context.assertEquals("my-queue-a", queueSplitter.convertToSubQueue("my-queue-a", request));
     }

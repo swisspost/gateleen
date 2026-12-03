@@ -2,10 +2,12 @@ package org.swisspush.gateleen.core.http;
 
 import io.vertx.codegen.annotations.Nullable;
 import io.vertx.core.AsyncResult;
+import io.vertx.core.Future;
 import io.vertx.core.Handler;
 import io.vertx.core.MultiMap;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.*;
+import io.vertx.core.net.HostAndPort;
 
 public interface FastFailHttpClientRequest extends HttpClientRequest {
 
@@ -16,6 +18,14 @@ public interface FastFailHttpClientRequest extends HttpClientRequest {
     }
 
     default HttpClientRequest setWriteQueueMaxSize(int maxSize) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default HttpClientRequest authority(HostAndPort authority) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default HostAndPort authority() {
         throw new UnsupportedOperationException(msg);
     }
 
@@ -51,6 +61,30 @@ public interface FastFailHttpClientRequest extends HttpClientRequest {
         throw new UnsupportedOperationException(msg);
     }
 
+    default boolean isFollowRedirects() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default HttpClientRequest setMaxRedirects(int maxRedirects) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default int getMaxRedirects() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default int maxRedirectBufferSize() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default HttpClientRequest maxRedirectBufferSize(int size) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default int numberOfRedirections() {
+        throw new UnsupportedOperationException(msg);
+    }
+
     default HttpClientRequest setChunked(boolean chunked) {
         throw new UnsupportedOperationException(msg);
     }
@@ -67,11 +101,27 @@ public interface FastFailHttpClientRequest extends HttpClientRequest {
         throw new UnsupportedOperationException(msg);
     }
 
+    default HttpMethod getMethod() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default HttpClientRequest setMethod(HttpMethod method) {
+        throw new UnsupportedOperationException(msg);
+    }
+
     default HttpClientRequest setRawMethod(String method) {
         throw new UnsupportedOperationException(msg);
     }
 
     default String absoluteURI() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default String getURI() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default HttpClientRequest setURI(String uri) {
         throw new UnsupportedOperationException(msg);
     }
 
@@ -115,7 +165,55 @@ public interface FastFailHttpClientRequest extends HttpClientRequest {
         throw new UnsupportedOperationException(msg);
     }
 
+    default HttpClientRequest traceOperation(String operation) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default String traceOperation() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default HttpVersion version() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<Void> write(Buffer data) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<Void> write(String data) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<Void> write(String data, String encoding) {
+        throw new UnsupportedOperationException(msg);
+    }
+
     default HttpClientRequest continueHandler(@Nullable Handler<Void> handler) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default HttpClientRequest earlyHintsHandler(Handler<MultiMap> handler) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default HttpClientRequest redirectHandler(java.util.function.Function<HttpClientResponse, Future<HttpClientRequest>> handler) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<Void> sendHead() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<HttpClientResponse> connect() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<HttpClientResponse> response() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<HttpClientResponse> send(ClientForm form) {
         throw new UnsupportedOperationException(msg);
     }
 
@@ -123,11 +221,43 @@ public interface FastFailHttpClientRequest extends HttpClientRequest {
         throw new UnsupportedOperationException(msg);
     }
 
+    default HttpClientRequest idleTimeout(long timeoutMs) {
+        throw new UnsupportedOperationException(msg);
+    }
+
     default HttpClientRequest pushHandler(Handler<HttpClientRequest> handler) {
         throw new UnsupportedOperationException(msg);
     }
 
-    default boolean reset(long code) {
+    default Future<Void> reset(long code) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<Void> reset() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<Void> reset(long code, Throwable cause) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<Boolean> cancel() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<Void> end(String data) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<Void> end(String data, String encoding) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<Void> end(Buffer data) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<Void> end() {
         throw new UnsupportedOperationException(msg);
     }
 
@@ -139,7 +269,7 @@ public interface FastFailHttpClientRequest extends HttpClientRequest {
         throw new UnsupportedOperationException(msg);
     }
 
-    default HttpClientRequest writeCustomFrame(int type, int flags, Buffer payload) {
+    default Future<Void> writeCustomFrame(int type, int flags, Buffer payload) {
         throw new UnsupportedOperationException(msg);
     }
 

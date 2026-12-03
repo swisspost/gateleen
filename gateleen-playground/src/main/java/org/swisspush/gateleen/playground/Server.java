@@ -5,11 +5,11 @@ import io.vertx.core.http.HttpClient;
 import io.vertx.core.http.HttpClientOptions;
 import io.vertx.core.http.HttpServer;
 import io.vertx.core.http.HttpServerOptions;
+import io.vertx.core.http.PoolOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.net.NetClientOptions;
 import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.ext.web.RoutingContext;
-import io.vertx.redis.client.PoolOptions;
 import io.vertx.redis.client.RedisAPI;
 import io.vertx.redis.client.RedisStandaloneConnectOptions;
 import io.vertx.redis.client.impl.RedisClient;
@@ -28,6 +28,7 @@ import org.swisspush.gateleen.core.cors.CORSHandler;
 import org.swisspush.gateleen.core.event.EventBusHandler;
 import org.swisspush.gateleen.core.exception.GateleenExceptionFactory;
 import org.swisspush.gateleen.core.http.ClientRequestCreator;
+import org.swisspush.gateleen.core.http.HttpClientFactory;
 import org.swisspush.gateleen.core.http.LocalHttpClient;
 import org.swisspush.gateleen.core.lock.Lock;
 import org.swisspush.gateleen.core.lock.impl.RedisBasedLock;
@@ -169,7 +170,7 @@ public class Server extends AbstractVerticle {
     private QueueSplitter queueSplitter;
 
     public static void main(String[] args) {
-        Vertx.vertx().deployVerticle("org.swisspush.gateleen.playground.Server", event ->
+        Vertx.vertx().deployVerticle("org.swisspush.gateleen.playground.Server").onComplete(event ->
                 LoggerFactory.getLogger(Server.class).info("[_] Gateleen - http://localhost:7012/gateleen/")
         );
     }
@@ -210,7 +211,7 @@ public class Server extends AbstractVerticle {
         RunConfig.deployModules(vertx, Server.class, props, success -> {
             if (success) {
                 String protocol = redisEnableTls ? "rediss://" : "redis://";
-                redisClient = new RedisClient(vertx, new NetClientOptions(), new PoolOptions(), new RedisStandaloneConnectOptions().setConnectionString(protocol + redisHost + ":" + redisPort), TracingPolicy.IGNORE);
+                redisClient = new RedisClient(vertx, new NetClientOptions(), new io.vertx.redis.client.PoolOptions(), () -> Future.succeededFuture(new RedisStandaloneConnectOptions().setConnectionString(protocol + redisHost + ":" + redisPort)), TracingPolicy.IGNORE);
                 redisApi = RedisAPI.api(redisClient);
                 RedisProvider redisProvider = () -> Future.succeededFuture(redisApi);
                 RedisByNameProvider redisByNameProvider = storageName -> Future.succeededFuture(redisApi);
@@ -331,7 +332,17 @@ public class Server extends AbstractVerticle {
                         .withLogAppenderRepository(logAppenderRepository)
                         .withResourceLogging(true)
                         .withRoutingConfiguration(configurationResourceManager, SERVER_ROOT + "/admin/v1/routing/config")
-                        .withHttpClientFactory(this::createHttpClientForRouter)
+                        .withHttpClientFactory(new HttpClientFactory() {
+                            @Override
+                            public HttpClient createHttpClient(HttpClientOptions opts) {
+                                return createHttpClientForRouter(opts, new PoolOptions());
+                            }
+
+                            @Override
+                            public HttpClient createHttpClient(HttpClientOptions opts, PoolOptions poolOptions) {
+                                return createHttpClientForRouter(opts, poolOptions);
+                            }
+                        })
                         .withOAuthProvider(new DefaultOAuthProvider(vertx))
                         .addDoneHandler(aVoid -> {
                             hookHandler.init();
@@ -412,9 +423,9 @@ public class Server extends AbstractVerticle {
         return routingContextHandler;
     }
 
-    private HttpClient createHttpClientForRouter(HttpClientOptions opts) {
+    private HttpClient createHttpClientForRouter(HttpClientOptions opts, PoolOptions poolOptions) {
         // Setup an original vertx http client.
-        HttpClient client = vertx.createHttpClient(opts);
+        HttpClient client = vertx.createHttpClient(opts, poolOptions);
         // But decorate it for advanced close handling
         client = new DeferCloseHttpClient(vertx, client);
         return client;

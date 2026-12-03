@@ -162,7 +162,7 @@ public abstract class AbstractTest {
         RunConfig.deployModules(vertx, AbstractTest.class, props, success -> {
             if (success) {
                 String protocol = redisEnableTls ? "rediss://" : "redis://";
-                RedisClient redisClient = new RedisClient(vertx, new NetClientOptions(), new PoolOptions(), new RedisStandaloneConnectOptions().setConnectionString(protocol + redisHost + ":" + redisPort), TracingPolicy.IGNORE);
+                RedisClient redisClient = new RedisClient(vertx, new NetClientOptions(), new PoolOptions(), () -> Future.succeededFuture(new RedisStandaloneConnectOptions().setConnectionString(protocol + redisHost + ":" + redisPort)), TracingPolicy.IGNORE);
                 RedisAPI redisAPI = RedisAPI.api(redisClient);
                 RedisProvider redisProvider = () -> Future.succeededFuture(redisAPI);
                 RedisByNameProvider redisByNameProvider = storageName -> Future.succeededFuture(redisAPI);
@@ -287,7 +287,7 @@ public abstract class AbstractTest {
                 eventBusHandler.install(vertxRouter);
                 vertxRouter.route().handler(routingContextHandlerrNew);
                 mainServer.requestHandler(vertxRouter);
-                mainServer.listen(MAIN_PORT, event -> {
+                mainServer.listen(MAIN_PORT).onComplete(event -> {
                     if (event.succeeded()) {
                         async.complete();
                     } else {
@@ -308,7 +308,7 @@ public abstract class AbstractTest {
         jedis.close();
         mainServer.close();
         removeRegisteredMBean();
-        vertx.close(event -> async.complete());
+        vertx.close().onComplete(event -> async.complete());
         async.awaitSuccess();
     }
 

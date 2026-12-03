@@ -7,7 +7,7 @@ import io.vertx.core.http.HttpClient;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServerResponse;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
+import io.vertx.core.MultiMap;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import org.junit.Before;
@@ -104,7 +104,7 @@ public class ValidationHandlerTest extends AbstractTest {
 
         httpClient = Mockito.mock(HttpClient.class);
         clientRequest = Mockito.mock(HttpClientRequest.class);
-        Mockito.when(clientRequest.headers()).thenReturn(new HeadersMultiMap());
+        Mockito.when(clientRequest.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         Mockito.when(httpClient.request(any(HttpMethod.class), ArgumentMatchers.anyString()))
                 .thenReturn(Future.succeededFuture(clientRequest));
 
@@ -227,7 +227,7 @@ public class ValidationHandlerTest extends AbstractTest {
         sendValidationResourcesUpdate(RESOURCE_GET_PUT_SCHEMA_LOCATION);
 
         HttpServerResponse response = Mockito.mock(HttpServerResponse.class);
-        when(response.headers()).thenReturn(new HeadersMultiMap());
+        when(response.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         CustomHttpServerRequest request = new CustomHttpServerRequest(HttpMethod.PUT, "/gateleen/resources/someResource", response);
         request.setBodyContent("{\"key\": \"12345xx\"}");
 
@@ -247,7 +247,7 @@ public class ValidationHandlerTest extends AbstractTest {
         sendValidationResourcesUpdate(RESOURCE_GET_PUT_SCHEMA_LOCATION);
 
         HttpServerResponse response = Mockito.mock(HttpServerResponse.class);
-        when(response.headers()).thenReturn(new HeadersMultiMap());
+        when(response.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         CustomHttpServerRequest request = new CustomHttpServerRequest(HttpMethod.PUT, "/gateleen/resources/someResource", response);
         request.setBodyContent("{\"key\": \"12345\"}");
 

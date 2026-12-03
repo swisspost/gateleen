@@ -50,7 +50,7 @@ public class RequestLogger {
         logEntry.put(REQUEST_STATUS, status);
         logEntry.put(BODY, data.toString());
 
-        eventBus.request(Address.requestLoggingConsumerAddress(), logEntry, (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        eventBus.<JsonObject>request(Address.requestLoggingConsumerAddress(), logEntry).onComplete(reply -> {
             if (reply.failed()) {
                 log.warn("Failed to log the payload and headers. Cause: {}", reply.cause().getMessage());
             } else if (ERROR.equals(reply.result().body().getString("status"))) {

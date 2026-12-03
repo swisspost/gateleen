@@ -61,7 +61,7 @@ public class RedisMonitor {
             });
 
             if (metricName != null && elementCountKey != null) {
-                redisAPI.zcard(elementCountKey, reply -> {
+                redisAPI.zcard(elementCountKey).onComplete(reply -> {
                     if (reply.succeeded()) {
                         long value = reply.result().toLong();
                         publisher.publishMetric(metricName, value);

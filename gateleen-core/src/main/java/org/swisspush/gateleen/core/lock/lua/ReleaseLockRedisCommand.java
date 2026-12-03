@@ -56,7 +56,7 @@ public class ReleaseLockRedisCommand implements RedisCommand {
                 return;
             }
             RedisAPI redisAPI = redisEv.result();
-            redisAPI.evalsha(args, event -> {
+            redisAPI.evalsha(args).onComplete(event -> {
                 if (event.succeeded()) {
                     Long unlocked = event.result().toLong();
                     promise.complete(unlocked > 0);

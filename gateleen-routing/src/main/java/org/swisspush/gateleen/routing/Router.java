@@ -364,7 +364,7 @@ public class Router implements Refreshable, LoggableResource, ConfigurationResou
                 forwarder = new Forwarder(vertx, selfClient, rule, this.storage, loggingResourceManager, logAppenderRepository,
                         monitoringHandler, userProfileUri, authStrategy);
             } else {
-                HttpClient client = httpClientFactory.createHttpClient(rule.buildHttpClientOptions());
+                HttpClient client = httpClientFactory.createHttpClient(rule.buildHttpClientOptions(), rule.buildPoolOptions());
                 forwarder = new Forwarder(vertx, client, rule, this.storage, loggingResourceManager, logAppenderRepository,
                         monitoringHandler, userProfileUri, authStrategy);
                 newClients.add(client);

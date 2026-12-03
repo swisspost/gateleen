@@ -400,7 +400,7 @@ public class MonitoringHandler {
             onComplete.run();
             return;
         }
-        vertx.eventBus().request(getRedisquesAddress(), buildGetQueueItemsCountOperation(queue), (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        vertx.eventBus().<JsonObject>request(getRedisquesAddress(), buildGetQueueItemsCountOperation(queue)).onComplete(reply -> {
             if (reply.succeeded() && OK.equals(reply.result().body().getString(STATUS))) {
                 final long count = reply.result().body().getLong(VALUE);
                 if (count != lastSentLastUsedQueueSize.getAndSet(count)) {
@@ -571,7 +571,7 @@ public class MonitoringHandler {
      * Update the count of active queues. Reads the count from redis and stores it to JMX.
      */
     public void updateQueueCountInformation() {
-        vertx.eventBus().request(getRedisquesAddress(), buildGetQueuesCountOperation(), (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        vertx.eventBus().<JsonObject>request(getRedisquesAddress(), buildGetQueuesCountOperation()).onComplete(reply -> {
             if (reply.succeeded() && OK.equals(reply.result().body().getString(STATUS))) {
                 final long count = reply.result().body().getLong(VALUE);
                 vertx.eventBus().send(getMonitoringAddress(), new JsonObject().put(METRIC_NAME, prefix + ACTIVE_QUEUE_COUNT_METRIC).put(METRIC_ACTION, SET).put("n", count));
@@ -603,7 +603,7 @@ public class MonitoringHandler {
     public void updateQueuesSizesInformation(final int numQueues, final boolean showEmptyQueues, final MonitoringCallback callback) {
         final JsonObject resultObject = new JsonObject();
         final JsonArray queuesArray = new JsonArray();
-        vertx.eventBus().request(getRedisquesAddress(), buildGetQueuesOperation(), (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        vertx.eventBus().<JsonObject>request(getRedisquesAddress(), buildGetQueuesOperation()).onComplete(reply -> {
             if (reply.succeeded() && OK.equals(reply.result().body().getString(STATUS))) {
                 final List<String> queueNames = reply.result().body().getJsonObject(VALUE).getJsonArray("queues").getList();
                 collectQueueLengths(queueNames, numQueues, showEmptyQueues, mapEntries -> {
@@ -630,7 +630,7 @@ public class MonitoringHandler {
         final AtomicInteger subCommandCount = new AtomicInteger(queueNames.size());
         if (!queueNames.isEmpty()) {
             for (final String name : queueNames) {
-                vertx.eventBus().request(getRedisquesAddress(), buildGetQueueItemsCountOperation(name), (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+                vertx.eventBus().<JsonObject>request(getRedisquesAddress(), buildGetQueueItemsCountOperation(name)).onComplete(reply -> {
                     subCommandCount.decrementAndGet();
                     if (reply.succeeded() && OK.equals(reply.result().body().getString(STATUS))) {
                         final long count = reply.result().body().getLong(VALUE);
