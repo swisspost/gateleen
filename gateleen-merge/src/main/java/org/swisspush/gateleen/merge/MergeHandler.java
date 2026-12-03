@@ -87,7 +87,8 @@ public class MergeHandler {
                 cReq.exceptionHandler(ExpansionDeltaUtil.createRequestExceptionHandler(request, mergeCollection, MergeHandler.class));
                 cReq.send().onComplete(asyncResult -> {
                     if (asyncResult.failed()) {
-                        return; // reported by the request exception handler
+                        failRequest(request, mergeCollection, asyncResult.cause());
+                        return;
                     }
                     HttpClientResponse cRes = asyncResult.result();
                     // everything is ok
@@ -220,7 +221,8 @@ public class MergeHandler {
             collectionRequest.exceptionHandler(ExpansionDeltaUtil.createRequestExceptionHandler(request, parentUrl, MergeHandler.class));
             collectionRequest.send().onComplete(asyncResult -> {
                 if (asyncResult.failed()) {
-                    return; // reported by the request exception handler
+                    failRequest(request, parentUrl, asyncResult.cause());
+                    return;
                 }
                 HttpClientResponse collectionResponse = asyncResult.result();
                 collectionResponse.exceptionHandler(ExpansionDeltaUtil.createRequestExceptionHandler(request, parentUrl, MergeHandler.class));
@@ -497,6 +499,16 @@ public class MergeHandler {
         };
     }
 
+    /**
+     * A failed send future (e.g. response timeout) is not reported to the request exception handler
+     * in Vert.x 5, so respond to the original request here unless it was already answered.
+     */
+    private void failRequest(final HttpServerRequest request, final String uri, final Throwable cause) {
+        if (!request.response().ended()) {
+            ExpansionDeltaUtil.createRequestExceptionHandler(request, uri, MergeHandler.class).handle(cause);
+        }
+    }
+
     private void performMergeRequest(final HttpServerRequest request, final MergeData data, final Handler<MergeData> mergeRequestHandler) {
         final String uri = data.getTargetRequest() + getParameters(request.uri());
 
@@ -519,7 +531,8 @@ public class MergeHandler {
             mergeRequest.exceptionHandler(ExpansionDeltaUtil.createRequestExceptionHandler(request, data.getTargetRequest(), MergeHandler.class));
             mergeRequest.send().onComplete(asyncResult -> {
                 if (asyncResult.failed()) {
-                    return; // reported by the request exception handler
+                    failRequest(request, data.getTargetRequest(), asyncResult.cause());
+                    return;
                 }
                 HttpClientResponse res = asyncResult.result();
                 res.exceptionHandler(ExpansionDeltaUtil.createRequestExceptionHandler(request, data.getTargetRequest(), MergeHandler.class));
@@ -676,7 +689,8 @@ public class MergeHandler {
             directRequest.exceptionHandler(ExpansionDeltaUtil.createRequestExceptionHandler(request, resourceData.getTargetRequest(), MergeHandler.class));
             directRequest.send().onComplete(asyncResult -> {
                 if (asyncResult.failed()) {
-                    return; // reported by the request exception handler
+                    failRequest(request, resourceData.getTargetRequest(), asyncResult.cause());
+                    return;
                 }
                 HttpClientResponse res = asyncResult.result();
                 HttpServerRequestUtil.prepareResponse(request, res);

@@ -1228,7 +1228,7 @@ public class Forwarder extends AbstractForwarder {
             // --> we need to wrap the client-Request to catch up the first (body)-buffer and "setChucked(true)" in advance and just-in-time.
             AutomaticChunkedRequestTransfer cReqWrapped = new AutomaticChunkedRequestTransfer(vertx, ctx.upReq, "Chunked transfer of the upstream request");
 
-            ctx.dnReq.exceptionHandler(t -> {
+            final Handler<Throwable> onDownstreamRequestFailure = t -> {
                 ctx.log.info("Exception during forwarding - closing (forwarding) client connection", t);
                 HttpConnection connection = ctx.upReq.connection();
                 if (connection != null) {
@@ -1237,7 +1237,8 @@ public class Forwarder extends AbstractForwarder {
                     ctx.log.warn("There's no connection we could close in {}, gateleen wishes your request a happy timeout ({})",
                             ctx.upReq.getClass(), ctx.dnReq.uri());
                 }
-            });
+            };
+            ctx.dnReq.exceptionHandler(onDownstreamRequestFailure);
 
             final LoggingWriteStream loggingWriteStream = new LoggingWriteStream(cReqWrapped, ctx.loggingHandler, true);
             if (ctx.dnReq.isEnded()) {
@@ -1247,8 +1248,15 @@ public class Forwarder extends AbstractForwarder {
                 // so we now check if the request already is ended before installing an endHandler
                 ctx.upReq.send();
             } else {
-                ctx.dnReq.pipeTo(loggingWriteStream).onFailure(error ->
-                        ctx.log.warn("Failed to transfer the upstream request body", error));
+                // The pipe replaces the exception handler of the downstream request, so failures are handled
+                // here. It must not end the upstream request on failure: that would make an aborted
+                // (e.g. chunked) upload look complete to the backend.
+                ctx.dnReq.pipe().endOnFailure(false).to(loggingWriteStream).onFailure(error -> {
+                    ctx.log.warn("Failed to transfer the upstream request body", error);
+                    if (!ctx.finished.get()) {
+                        onDownstreamRequestFailure.handle(error);
+                    }
+                });
             }
         } else {
             // we already have the body complete in-memory - so we can use Content-Length header and avoid chunked transfer

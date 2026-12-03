@@ -221,7 +221,9 @@ public class EventBusHandler extends ConfigurationResourceConsumer {
      */
     public void install(Router router) {
         SockJSBridgeOptions bridgeOptions = buildBridgeOptions();
-        router.route(sockPath).subRouter(SockJSHandler.create(vertx, getSockJSHandlerOptions()).bridge(bridgeOptions, be -> {
+        // Vert.x 4 mountSubRouter appended the wildcard itself; a sub router cannot be mounted on an exact path
+        String mountPath = sockPath.endsWith("*") ? sockPath : sockPath + "*";
+        router.route(mountPath).subRouter(SockJSHandler.create(vertx, getSockJSHandlerOptions()).bridge(bridgeOptions, be -> {
             log.debug("SockJS bridge event: {}", be.type().toString());
             if(!websocketConnectionsEnabled && BridgeEventType.SOCKET_CREATED == be.type()){
                 log.info("WebSocket connections are disabled. Not allowing another connection");

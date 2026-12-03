@@ -13,6 +13,8 @@ import org.swisspush.gateleen.core.util.StatusCode;
 
 import static org.swisspush.gateleen.core.exception.GateleenExceptionFactory.newGateleenThriftyExceptionFactory;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 /**
  * Gives programmatic access to the resource storage.
  *
@@ -46,7 +48,7 @@ public class HttpResourceStorage implements ResourceStorage {
                 .setDefaultHost(host)
                 .setDefaultPort(port)
                 .setReuseAddress(true)
-                .setKeepAlive(true));
+                .setKeepAlive(true), new PoolOptions().setHttp1MaxSize(500));
     }
 
     @Override
@@ -59,28 +61,36 @@ public class HttpResourceStorage implements ResourceStorage {
             }
             HttpClientRequest request = asyncResult.result();
 
+            AtomicBoolean completed = new AtomicBoolean();
+            // Vert.x 5 reports a request failure both to the exception handler and the send future
+            final Handler<Buffer> handlerOnce = body -> {
+                if (completed.compareAndSet(false, true)) {
+                    bodyHandler.handle(body);
+                }
+            };
+
             request.exceptionHandler(ex -> {
                 log.error("Storage request error", exceptionFactory.newException(ex));
-                bodyHandler.handle(null);
+                handlerOnce.handle(null);
             });
             request.idleTimeout(TIMEOUT);
             request.send().onComplete(event -> {
                 if (event.failed()) {
                     log.error("Reading {} failed", path, exceptionFactory.newException(event.cause()));
-                    bodyHandler.handle(null);
+                    handlerOnce.handle(null);
                     return;
                 }
                 HttpClientResponse response = event.result();
                 response.exceptionHandler(ex -> {
                     log.error("Reading {} failed", path, exceptionFactory.newException(ex));
-                    bodyHandler.handle(null);
+                    handlerOnce.handle(null);
                 });
                 if (response.statusCode() == StatusCode.OK.getStatusCode()) {
-                    response.bodyHandler(bodyHandler);
+                    response.bodyHandler(handlerOnce);
                 } else {
                     log.debug("Got status code other than 200. Status code = {}, status message is '{}'.",
                             response.statusCode(), response.statusMessage());
-                    bodyHandler.handle(null);
+                    handlerOnce.handle(null);
                 }
             });
         });

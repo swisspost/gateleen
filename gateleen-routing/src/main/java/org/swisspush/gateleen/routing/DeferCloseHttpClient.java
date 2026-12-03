@@ -2,8 +2,6 @@ package org.swisspush.gateleen.routing;
 
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
-import io.vertx.core.buffer.Buffer;
-import io.vertx.core.Handler;
 import io.vertx.core.http.HttpClient;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpClientResponse;
@@ -43,83 +41,40 @@ public class DeferCloseHttpClient implements HttpClient {
     }
 
     private HttpClientRequest wrapRequest(HttpClientRequest request) {
+        // One cycle per request. Tracking starts right away (not only when the caller asks for the
+        // response), so a request reset before it was sent does not keep the client open.
+        AtomicBoolean counted = new AtomicBoolean(true);
+        trackResponse(request.response(), counted);
         return (HttpClientRequest) Proxy.newProxyInstance(
                 HttpClientRequest.class.getClassLoader(),
                 new Class<?>[]{HttpClientRequest.class},
                 (proxy, method, args) -> {
                     Object result = invoke(request, method, args);
-                    if (result instanceof Future<?> && isResponseFuture(method.getName())) {
-                        Future<?> future = (Future<?>) result;
-                        return future
-                                .map(response -> wrapResponse((HttpClientResponse) response))
-                                .onFailure(error -> onEndOfRequestResponseCycle());
-                    }
                     return result == request && HttpClientRequest.class.isAssignableFrom(method.getReturnType())
                             ? proxy
                             : result;
                 });
     }
 
-    private HttpClientResponse wrapResponse(HttpClientResponse response) {
-        AtomicBoolean counted = new AtomicBoolean(true);
-        HttpClientResponse wrapped = (HttpClientResponse) Proxy.newProxyInstance(
-                HttpClientResponse.class.getClassLoader(),
-                new Class<?>[]{HttpClientResponse.class},
-                (proxy, method, args) -> {
-                    String name = method.getName();
-                    if ("endHandler".equals(name)) {
-                        @SuppressWarnings("unchecked")
-                        Handler<Void> handler = (Handler<Void>) args[0];
-                        response.endHandler(event -> {
-                            finishResponse(counted, handler, event);
-                        });
-                        return proxy;
-                    }
-                    if ("exceptionHandler".equals(name)) {
-                        @SuppressWarnings("unchecked")
-                        Handler<Throwable> handler = (Handler<Throwable>) args[0];
-                        response.exceptionHandler(error -> {
-                            if (counted.compareAndSet(true, false)) {
-                                onEndOfRequestResponseCycle();
-                            }
-                            if (handler != null) {
-                                handler.handle(error);
-                            }
-                        });
-                        return proxy;
-                    }
-                    if ("bodyHandler".equals(name)) {
-                        @SuppressWarnings("unchecked")
-                        Handler<Buffer> handler = (Handler<Buffer>) args[0];
-                        response.handler(handler);
-                        response.endHandler(event -> finishResponse(counted, null, event));
-                        return proxy;
-                    }
-                    Object result = invoke(response, method, args);
-                    if (result instanceof Future<?> && "body".equals(name)) {
-                        Future<?> future = (Future<?>) result;
-                        return future.onComplete(event -> finishResponse(counted, null, null));
-                    }
-                    return result == response && HttpClientResponse.class.isAssignableFrom(method.getReturnType())
-                            ? proxy
-                            : result;
-                });
-        response.endHandler(event -> finishResponse(counted, null, event));
-        response.exceptionHandler(error -> finishResponse(counted, null, null));
-        return wrapped;
+    /**
+     * Ends the request/response cycle when the response was fully received (or failed), without
+     * touching the response itself: the future {@link HttpClientResponse#end()} is independent of
+     * the handlers or pipes the caller installs on the response.
+     */
+    private void trackResponse(Future<?> responseFuture, AtomicBoolean counted) {
+        responseFuture.onComplete(result -> {
+            if (result.succeeded() && result.result() instanceof HttpClientResponse) {
+                ((HttpClientResponse) result.result()).end().onComplete(end -> finishCycle(counted));
+            } else {
+                finishCycle(counted);
+            }
+        });
     }
 
-    private void finishResponse(AtomicBoolean counted, Handler<Void> handler, Void event) {
+    private void finishCycle(AtomicBoolean counted) {
         if (counted.compareAndSet(true, false)) {
             onEndOfRequestResponseCycle();
         }
-        if (handler != null) {
-            handler.handle(event);
-        }
-    }
-
-    private boolean isResponseFuture(String methodName) {
-        return "response".equals(methodName) || "send".equals(methodName) || "connect".equals(methodName);
     }
 
     private Object invoke(Object target, java.lang.reflect.Method method, Object[] args) throws Throwable {
