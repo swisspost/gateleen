@@ -228,7 +228,7 @@ public class Route {
         // url request
         else {
             HttpClientOptions options = rule.buildHttpClientOptions();
-            client = vertx.createHttpClient(options);
+            client = vertx.createHttpClient(options, rule.buildPoolOptions());
         }
     }
 

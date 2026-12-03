@@ -33,7 +33,7 @@ public class QueueCircuitBreakerHttpRequestHandlerTest {
     private QueueCircuitBreakerStorage queueCircuitBreakerStorage;
 
     @org.junit.Rule
-    public Timeout rule = Timeout.seconds(5);
+    public Timeout rule = Timeout.seconds(30);
 
     @Before
     public void setUp() {

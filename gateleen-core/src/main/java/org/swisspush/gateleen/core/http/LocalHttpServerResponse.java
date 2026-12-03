@@ -32,6 +32,7 @@ public class LocalHttpServerResponse extends BufferBridge implements FastFailHtt
     private boolean abortDelivered = false;
     private Handler<Throwable> clientExceptionHandler;
     private Handler<AsyncResult<HttpClientResponse>> responseHandler;
+    private final Promise<HttpClientResponse> clientResponsePromise = Promise.promise();
     public HttpClientResponse clientResponse = new FastFaiHttpClientResponse() {
         @Override
         public int statusCode() {
@@ -278,7 +279,10 @@ public class LocalHttpServerResponse extends BufferBridge implements FastFailHtt
             if (chunked) {
                 headers.set(HttpHeaders.TRANSFER_ENCODING, HttpHeaders.CHUNKED);
             }
-            responseHandler.handle(Future.succeededFuture(clientResponse));
+            if (responseHandler != null) {
+                responseHandler.handle(Future.succeededFuture(clientResponse));
+            }
+            clientResponsePromise.tryComplete(clientResponse);
         }
     }
 
@@ -346,6 +350,20 @@ public class LocalHttpServerResponse extends BufferBridge implements FastFailHtt
     }
 
     /**
+     * Vert.x 5 replacement of {@code close()} for aborting a response: behaves like {@link #close()}.
+     */
+    @Override
+    public Future<Void> reset(long code) {
+        close();
+        return Future.succeededFuture();
+    }
+
+    @Override
+    public Future<Void> reset() {
+        return reset(0L);
+    }
+
+    /**
      * Reports the abort of this response to the client's exception handler, unless it was already
      * reported or no handler is registered yet (then the registration reports it). Chunks written
      * before the close are delivered first: while the pump makes progress, the report is deferred
@@ -405,5 +423,13 @@ public class LocalHttpServerResponse extends BufferBridge implements FastFailHtt
 
     public void setHttpClientResponseHandler(Handler<AsyncResult<HttpClientResponse>> responseHandler) {
         this.responseHandler = responseHandler;
+    }
+
+    /**
+     * @return a future completed with the client response as soon as the status and headers are
+     * delivered to the client, i.e. when the response is bound by the first write or end
+     */
+    public Future<HttpClientResponse> clientResponseFuture() {
+        return clientResponsePromise.future();
     }
 }

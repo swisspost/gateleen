@@ -21,6 +21,7 @@ import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.http.HttpServerResponse;
 import io.vertx.core.http.HttpVersion;
 import io.vertx.core.json.JsonObject;
+import io.vertx.core.streams.Pipe;
 import io.vertx.ext.web.RoutingContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -1284,18 +1285,22 @@ public class Forwarder extends AbstractForwarder {
             AtomicBoolean completed = new AtomicBoolean();
             Handler<Void> retry = ignored -> {
                 if (completed.compareAndSet(false, true)) {
-                    if (ctx.finished.get()) {
-                        return;
-                    }
-                    // Draining may have consumed the remaining budget after the response head.
-                    if (!mayRetry(ctx, maxAttempts)) {
-                        expireRequest(ctx, "Insufficient retry budget after draining HTTP " + rsp.statusCode());
-                        return;
-                    }
-                    ctx.attempt++;
-                    ctx.log.info("Retrying request (attempt {}) to {}://{}{} after HTTP {}",
-                            ctx.attempt, rule.getScheme(), ctx.upstream.target, ctx.targetUri, rsp.statusCode());
-                    sendToTarget(ctx);
+                    // Vert.x releases the connection to the pool only after the end handler returned;
+                    // retry on the next event loop turn so that the connection can be reused.
+                    vertx.runOnContext(nothing -> {
+                        if (ctx.finished.get()) {
+                            return;
+                        }
+                        // Draining may have consumed the remaining budget after the response head.
+                        if (!mayRetry(ctx, maxAttempts)) {
+                            expireRequest(ctx, "Insufficient retry budget after draining HTTP " + rsp.statusCode());
+                            return;
+                        }
+                        ctx.attempt++;
+                        ctx.log.info("Retrying request (attempt {}) to {}://{}{} after HTTP {}",
+                                ctx.attempt, rule.getScheme(), ctx.upstream.target, ctx.targetUri, rsp.statusCode());
+                        sendToTarget(ctx);
+                    });
                 }
             };
             rsp.exceptionHandler(ex -> {
@@ -1385,8 +1390,11 @@ public class Forwarder extends AbstractForwarder {
                 new AutomaticChunkedResponseTransfer(ctx.dnRsp, upstreamResponseIsChunked, "Chunked transfer of the downstream response"),
                 ctx.loggingHandler,
                 false);
+        final Pipe<Buffer> responsePipe;
         try {
-            ctx.upRes.endHandler(nothing -> onUpstreamResponseEnd(nothing, ctx));
+            // The pipe installs its own end handler on the upstream response, so the end of the
+            // response is handled once the pipe completes (below), not via ctx.upRes.endHandler().
+            responsePipe = ctx.upRes.pipe().endOnComplete(false);
         } catch (IllegalStateException ex) {
             ctx.log.warn("cRes.endHandler() failed", ex);
             finishRequest(ctx, INTERNAL_SERVER_ERROR.getStatusCode(), "cRes.endHandler() failed: " + ex.getMessage());
@@ -1397,8 +1405,15 @@ public class Forwarder extends AbstractForwarder {
         // backend status. Rejections above complete them with Gateleen's error status instead.
         completeRequestMetrics(ctx, ctx.upRes.statusCode());
         ctx.responseStarted = true;
-        ctx.upRes.pipeTo(loggingWriteStream).onFailure(error ->
-                ctx.log.warn("Failed to transfer the upstream response body", error));
+        // Do not end the downstream response by the pipe: onUpstreamResponseEnd() does it (after
+        // logging and finishing the request).
+        responsePipe.to(loggingWriteStream).onComplete(result -> {
+            if (result.succeeded()) {
+                onUpstreamResponseEnd(null, ctx);
+            } else {
+                ctx.log.warn("Failed to transfer the upstream response body", result.cause());
+            }
+        });
 
         Consumer<String> unpump = (String dbgHint2) -> {
             // disconnect the clientResponse from the Pump and resume this (probably paused-by-pump) stream to keep it alive

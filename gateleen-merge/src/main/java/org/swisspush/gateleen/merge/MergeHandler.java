@@ -85,7 +85,10 @@ public class MergeHandler {
                 cReq.headers().set(SELF_REQUEST_HEADER, "true");
                 cReq.setChunked(true);
                 cReq.exceptionHandler(ExpansionDeltaUtil.createRequestExceptionHandler(request, mergeCollection, MergeHandler.class));
-                cReq.send(asyncResult -> {
+                cReq.send().onComplete(asyncResult -> {
+                    if (asyncResult.failed()) {
+                        return; // reported by the request exception handler
+                    }
                     HttpClientResponse cRes = asyncResult.result();
                     // everything is ok
                     if (cRes.statusCode() == StatusCode.OK.getStatusCode()) {
@@ -215,7 +218,10 @@ public class MergeHandler {
             collectionRequest.headers().set(SELF_REQUEST_HEADER, "true");
             collectionRequest.setChunked(true);
             collectionRequest.exceptionHandler(ExpansionDeltaUtil.createRequestExceptionHandler(request, parentUrl, MergeHandler.class));
-            collectionRequest.send(asyncResult -> {
+            collectionRequest.send().onComplete(asyncResult -> {
+                if (asyncResult.failed()) {
+                    return; // reported by the request exception handler
+                }
                 HttpClientResponse collectionResponse = asyncResult.result();
                 collectionResponse.exceptionHandler(ExpansionDeltaUtil.createRequestExceptionHandler(request, parentUrl, MergeHandler.class));
                 // everything is ok
@@ -511,7 +517,10 @@ public class MergeHandler {
             mergeRequest.headers().remove(MERGE_HEADER);
             mergeRequest.setChunked(true);
             mergeRequest.exceptionHandler(ExpansionDeltaUtil.createRequestExceptionHandler(request, data.getTargetRequest(), MergeHandler.class));
-            mergeRequest.send(asyncResult -> {
+            mergeRequest.send().onComplete(asyncResult -> {
+                if (asyncResult.failed()) {
+                    return; // reported by the request exception handler
+                }
                 HttpClientResponse res = asyncResult.result();
                 res.exceptionHandler(ExpansionDeltaUtil.createRequestExceptionHandler(request, data.getTargetRequest(), MergeHandler.class));
                 res.bodyHandler(buffer -> mergeRequestHandler.handle(new MergeData(buffer,
@@ -665,7 +674,10 @@ public class MergeHandler {
             directRequest.headers().remove(MERGE_HEADER);
             directRequest.setChunked(true);
             directRequest.exceptionHandler(ExpansionDeltaUtil.createRequestExceptionHandler(request, resourceData.getTargetRequest(), MergeHandler.class));
-            directRequest.send(asyncResult -> {
+            directRequest.send().onComplete(asyncResult -> {
+                if (asyncResult.failed()) {
+                    return; // reported by the request exception handler
+                }
                 HttpClientResponse res = asyncResult.result();
                 HttpServerRequestUtil.prepareResponse(request, res);
 

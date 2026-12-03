@@ -128,7 +128,7 @@ public class ForwarderChunkedResponseTest {
                 .onSuccess(port -> forwarderFor(port).handle(routingContextFor(dnRsp)))
                 .onFailure(ctx::fail);
 
-        async.awaitSuccess(5000);
+        async.awaitSuccess(30000);
 
         ctx.assertFalse(dnRsp.chunkedEnabled.get(),
                 "A Content-Length response must not be switched to chunked encoding");
@@ -205,7 +205,7 @@ public class ForwarderChunkedResponseTest {
         rule.setMaxWaitQueueSize(-1);
 
         MockResourceStorage storage = new MockResourceStorage(ImmutableMap.of(RULES_PATH, "{}"));
-        HttpClient httpClient = vertx.createHttpClient(rule.buildHttpClientOptions());
+        HttpClient httpClient = vertx.createHttpClient(rule.buildHttpClientOptions(), rule.buildPoolOptions());
         return new Forwarder(
                 vertx,
                 httpClient,

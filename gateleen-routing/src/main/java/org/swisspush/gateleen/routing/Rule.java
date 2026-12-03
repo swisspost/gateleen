@@ -2,6 +2,7 @@ package org.swisspush.gateleen.routing;
 
 import io.vertx.core.http.Http2Settings;
 import io.vertx.core.http.HttpClientOptions;
+import io.vertx.core.http.PoolOptions;
 import io.vertx.core.net.ProxyOptions;
 import org.swisspush.gateleen.core.http.HeaderFunction;
 import org.swisspush.gateleen.core.http.HeaderFunctions;
@@ -299,6 +300,20 @@ public class Rule {
             options.setProxyOptions(getProxyOptions());
         }
 
+        return options;
+    }
+
+    /**
+     * Builds the connection pool options of the http client of this rule. Since Vert.x 5 the pool
+     * is no longer configured by {@link HttpClientOptions} and must be passed separately when the
+     * client is created.
+     */
+    public PoolOptions buildPoolOptions() {
+        final PoolOptions options = new PoolOptions();
+        if (getPoolSize() > 0) {
+            options.setHttp1MaxSize(getPoolSize());
+        }
+        options.setMaxWaitQueueSize(getMaxWaitQueueSize());
         return options;
     }
 

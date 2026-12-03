@@ -750,8 +750,7 @@ public class LocalHttpClientRequest extends BufferBridge implements FastFailHttp
 
     @Override
     public Future<HttpClientResponse> response() {
-        HttpClientResponse response = ((LocalHttpServerResponse) serverResponse).clientResponse;
-        return Future.succeededFuture(response);
+        return ((LocalHttpServerResponse) serverResponse).clientResponseFuture();
     }
 
 
@@ -867,6 +866,11 @@ public class LocalHttpClientRequest extends BufferBridge implements FastFailHttp
 
     @Override
     public HttpClientRequest setTimeout(long timeoutMs) {
+        return this;
+    }
+
+    @Override
+    public HttpClientRequest idleTimeout(long timeoutMs) {
         return this;
     }
 

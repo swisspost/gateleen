@@ -100,7 +100,7 @@ public class ForwarderConnectionCloseTest {
         AtomicInteger capturedStatus = new AtomicInteger(-1);
 
         Rule rule = buildRule(closingBackendPort, 500);
-        HttpClient httpClient = vertx.createHttpClient(rule.buildHttpClientOptions());
+        HttpClient httpClient = vertx.createHttpClient(rule.buildHttpClientOptions(), rule.buildPoolOptions());
         Forwarder forwarder = buildForwarder(rule, httpClient);
 
         forwarder.handle(buildRoutingContext(buildCapturingResponse(async, capturedStatus)));
@@ -162,7 +162,7 @@ public class ForwarderConnectionCloseTest {
 
         // --- 2. Rule: pool size 1, timeout 500 ms, keep-alive=false (production default) ---
         Rule rule = buildRule(silentPort[0], 500);
-        HttpClient httpClient = vertx.createHttpClient(rule.buildHttpClientOptions());
+        HttpClient httpClient = vertx.createHttpClient(rule.buildHttpClientOptions(), rule.buildPoolOptions());
         Forwarder forwarder = buildForwarder(rule, httpClient);
 
         // --- 3. Request #1: acquires the pool connection, pool-wait timer armed ---
@@ -308,7 +308,7 @@ public class ForwarderConnectionCloseTest {
         backendReady.awaitSuccess(2000);
 
         Rule rule = buildRule(backendPort[0], timeoutMs);
-        HttpClient httpClient = vertx.createHttpClient(rule.buildHttpClientOptions());
+        HttpClient httpClient = vertx.createHttpClient(rule.buildHttpClientOptions(), rule.buildPoolOptions());
         Forwarder forwarder = buildForwarder(rule, httpClient);
 
         // Request #1 acquires the sole pool connection.
