@@ -255,10 +255,7 @@ public class ExpansionHandlerTest {
 
         HttpClientRequest cReq = Mockito.mock(HttpClientRequest.class);
         when(cReq.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
-        doAnswer(inv -> {
-            ((Handler<AsyncResult<HttpClientResponse>>) inv.getArgument(0)).handle(Future.succeededFuture(cRes));
-            return null;
-        }).when(cReq).send(any(Handler.class));
+        when(cReq.send()).thenReturn(Future.succeededFuture(cRes));
 
         when(httpClient.request(eq(HttpMethod.GET), eq("/some/collection/"))).thenReturn(Future.succeededFuture(cReq));
         when(httpClient.request(eq(HttpMethod.GET), eq("/some/collection/a")))
@@ -409,14 +406,15 @@ public class ExpansionHandlerTest {
 
             Buffer collection = Buffer.buffer("{\"collection\":[\"a\",\"b\"]}");
             String failureMessage = "child request b failed";
-            AtomicReference<Handler<AsyncResult<HttpClientResponse>>> pendingSendOfA = new AtomicReference<>();
+            AtomicReference<Promise<HttpClientResponse>> pendingSendOfA = new AtomicReference<>();
 
             HttpClientRequest slowRequestA = Mockito.mock(HttpClientRequest.class);
             when(slowRequestA.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
-            doAnswer(inv -> {
-                pendingSendOfA.set(inv.getArgument(0));
-                return null;
-            }).when(slowRequestA).send(any(Handler.class));
+            when(slowRequestA.send()).thenAnswer(inv -> {
+                Promise<HttpClientResponse> promise = Promise.promise();
+                pendingSendOfA.set(promise);
+                return promise.future();
+            });
 
             when(httpClient.request(eq(HttpMethod.GET), anyString())).thenAnswer(invocation -> {
                 String uri = invocation.getArgument(1);
@@ -449,7 +447,7 @@ public class ExpansionHandlerTest {
                 return lateResponse;
             }).when(lateResponse).bodyHandler(any());
             context.assertNotNull(pendingSendOfA.get(), "child a should have been sent");
-            pendingSendOfA.get().handle(Future.succeededFuture(lateResponse));
+            pendingSendOfA.get().complete(lateResponse);
 
             Thread.sleep(300);
             verify(response, times(1)).end(anyString());
@@ -475,11 +473,7 @@ public class ExpansionHandlerTest {
 
             HttpClientRequest failingSend = Mockito.mock(HttpClientRequest.class);
             when(failingSend.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
-            doAnswer(inv -> {
-                ((Handler<AsyncResult<HttpClientResponse>>) inv.getArgument(0))
-                        .handle(Future.failedFuture(failureMessage));
-                return null;
-            }).when(failingSend).send(any(Handler.class));
+            when(failingSend.send()).thenReturn(Future.failedFuture(failureMessage));
 
             HttpClientRequest rootRequest = successfulRequest(collection);
             when(httpClient.request(eq(HttpMethod.GET), anyString()))
@@ -608,17 +602,13 @@ public class ExpansionHandlerTest {
             when(brokenResponse.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
             doAnswer(inv -> {
                 responseExceptionHandler.set(inv.getArgument(0));
+                childResponseReceived.countDown();
                 return brokenResponse;
             }).when(brokenResponse).exceptionHandler(any());
 
             HttpClientRequest childRequest = Mockito.mock(HttpClientRequest.class);
             when(childRequest.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
-            doAnswer(inv -> {
-                ((Handler<AsyncResult<HttpClientResponse>>) inv.getArgument(0))
-                        .handle(Future.succeededFuture(brokenResponse));
-                childResponseReceived.countDown();
-                return null;
-            }).when(childRequest).send(any(Handler.class));
+            when(childRequest.send()).thenReturn(Future.succeededFuture(brokenResponse));
 
             when(httpClient.request(eq(HttpMethod.GET), anyString())).thenAnswer(invocation -> {
                 String uri = invocation.getArgument(1);
@@ -701,17 +691,13 @@ public class ExpansionHandlerTest {
             when(brokenResponse.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
             doAnswer(inv -> {
                 responseExceptionHandler.set(inv.getArgument(0));
+                storageResponseReceived.countDown();
                 return brokenResponse;
             }).when(brokenResponse).exceptionHandler(any());
 
             HttpClientRequest storageRequest = Mockito.mock(HttpClientRequest.class);
             when(storageRequest.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
-            doAnswer(inv -> {
-                ((Handler<AsyncResult<HttpClientResponse>>) inv.getArgument(0))
-                        .handle(Future.succeededFuture(brokenResponse));
-                storageResponseReceived.countDown();
-                return null;
-            }).when(storageRequest).send(any(Handler.class));
+            when(storageRequest.send()).thenReturn(Future.succeededFuture(brokenResponse));
 
             HttpClientRequest rootRequest = successfulRequest(Buffer.buffer("{\"collection\":[\"a\",\"b\"]}"));
             when(httpClient.request(eq(HttpMethod.GET), anyString()))
@@ -778,19 +764,19 @@ public class ExpansionHandlerTest {
 
             HttpClientRequest initialRequest = Mockito.mock(HttpClientRequest.class);
             when(initialRequest.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
-            doAnswer(invocation -> {
-                Handler<AsyncResult<HttpClientResponse>> sendHandler = invocation.getArgument(0);
+            when(initialRequest.send()).thenAnswer(invocation -> {
+                Promise<HttpClientResponse> sendResult = Promise.promise();
                 vertx.runOnContext(ignored -> {
                     try {
-                        sendHandler.handle(Future.failedFuture(failureMessage));
+                        sendResult.fail(failureMessage);
                     } catch (RuntimeException exception) {
                         sendCallbackException.set(exception);
                     } finally {
                         sendFailureDelivered.countDown();
                     }
                 });
-                return null;
-            }).when(initialRequest).send(any(Handler.class));
+                return sendResult.future();
+            });
             when(httpClient.request(eq(HttpMethod.GET), anyString()))
                     .thenReturn(Future.succeededFuture(initialRequest));
 
@@ -899,10 +885,7 @@ public class ExpansionHandlerTest {
 
         HttpClientRequest cReq = Mockito.mock(HttpClientRequest.class);
         when(cReq.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
-        doAnswer(inv -> {
-            ((Handler<AsyncResult<HttpClientResponse>>) inv.getArgument(0)).handle(Future.succeededFuture(cRes));
-            return null;
-        }).when(cReq).send(any(Handler.class));
+        when(cReq.send()).thenReturn(Future.succeededFuture(cRes));
         return cReq;
     }
 

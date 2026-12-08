@@ -75,7 +75,7 @@ public class RuleUpdateTest {
             HttpServerResponse rsp = req.response();
             req.exceptionHandler(event -> {
                 logger.info("Upstream: exceptionHandler(\"{}\")", event.getCause().getMessage());
-                rsp.close();
+                req.connection().close();
             });
             rsp.setChunked(true);
             InputStream largeResource = newLargeResource(largeResourceSeed, largeResourceSize);
@@ -84,7 +84,7 @@ public class RuleUpdateTest {
             writeDataToResponse(rsp, largeResource, buf, vBuf); // write first part of data, and this will trigger the drainHandler
             rsp.drainHandler(event -> writeDataToResponse(rsp, largeResource, buf, vBuf));
         });
-        httpServer.listen(upstreamPort, upstreamHost,  event -> {
+        httpServer.listen(upstreamPort, upstreamHost).onComplete(event -> {
             if (event.succeeded()) {
                 async.complete();
             } else {

@@ -35,7 +35,7 @@ public class EventBusResourceStorage implements ResourceStorage {
         Buffer request = Buffer.buffer(4 + header.length());
         request.setInt(0, header.length()).appendBuffer(header);
 
-        eventBus.request(address, request, (Handler<AsyncResult<Message<Buffer>>>) message -> {
+        eventBus.<Buffer>request(address, request).onComplete(message -> {
             if (message.failed()) {
                 log.warn("stacktrace", exceptionFactory.newException(
                         "eventBus.request('" + address + "', request) failed", message.cause()));
@@ -59,7 +59,7 @@ public class EventBusResourceStorage implements ResourceStorage {
         Buffer header = Buffer.buffer(new HttpRequest(HttpMethod.PUT, uri, headers, null).toJsonObject().encode());
         Buffer request = Buffer.buffer(4 + header.length());
         request.setInt(0, header.length()).appendBuffer(header).appendBuffer(buffer);
-        eventBus.request(address, request, (Handler<AsyncResult<Message<Buffer>>>) message -> {
+        eventBus.<Buffer>request(address, request).onComplete(message -> {
             if (message.failed()) {
                 log.warn("stacktrace", exceptionFactory.newException(
                     "eventBus.request('" + address + "', request) failed", message.cause()));
@@ -82,7 +82,7 @@ public class EventBusResourceStorage implements ResourceStorage {
         Buffer header = Buffer.buffer(new HttpRequest(HttpMethod.DELETE, uri, null, null).toJsonObject().encode());
         Buffer request = Buffer.buffer(4 + header.length());
         request.setInt(0, header.length()).appendBuffer(header);
-        eventBus.request(address, request, (Handler<AsyncResult<Message<Buffer>>>) message -> {
+        eventBus.<Buffer>request(address, request).onComplete(message -> {
             if (message.failed()) {
                 log.warn("stacktrace", exceptionFactory.newException(
                     "eventBus.request('" + address + "', request) failed", message.cause()));

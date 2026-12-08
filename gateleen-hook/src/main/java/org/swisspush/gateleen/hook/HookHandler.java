@@ -13,7 +13,7 @@ import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.eventbus.Message;
 import io.vertx.core.http.*;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
+import io.vertx.core.MultiMap;
 import io.vertx.core.json.DecodeException;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
@@ -724,7 +724,12 @@ public class HookHandler implements LoggableResource {
 
                     selfRequest.exceptionHandler(exception -> log.warn("HookHandler: listing of collections (routes) failed: {}: {}", request.uri(), exception.getMessage()));
                     selfRequest.idleTimeout(120000); // avoids blocking other requests
-                    selfRequest.send(asyncResult -> {
+                    selfRequest.send().onComplete(asyncResult -> {
+                        if (asyncResult.failed()) {
+                            log.warn("HookHandler: listing of collections (routes) failed: {}: {}",
+                                    request.uri(), asyncResult.cause().getMessage());
+                            return;
+                        }
                         HttpClientResponse response = asyncResult.result();
                         HttpServerRequestUtil.prepareResponse(request, response);
 
@@ -889,7 +894,7 @@ public class HookHandler implements LoggableResource {
 
             // Create a new multimap, copied from the original request,
             // so that the original request is not overridden with the new values.
-            HeadersMultiMap queueHeaders = new HeadersMultiMap();
+            MultiMap queueHeaders = MultiMap.caseInsensitiveMultiMap();
             queueHeaders.addAll(request.headers());
             queueHeaders.add(RESOURCE_PATH, resourcePath);
 
@@ -1353,9 +1358,9 @@ public class HookHandler implements LoggableResource {
             };
 
             if (requestBody != null) {
-                selfRequest.send(requestBody, asyncResultHandler);
+                selfRequest.send(requestBody).onComplete(asyncResultHandler);
             } else {
-                selfRequest.send(asyncResultHandler);
+                selfRequest.send().onComplete(asyncResultHandler);
             }
         });
     }

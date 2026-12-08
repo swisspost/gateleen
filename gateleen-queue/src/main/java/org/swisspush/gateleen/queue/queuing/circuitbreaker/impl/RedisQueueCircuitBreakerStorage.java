@@ -87,8 +87,8 @@ public class RedisQueueCircuitBreakerStorage implements QueueCircuitBreakerStora
     @Override
     public Future<QueueCircuitState> getQueueCircuitState(PatternAndCircuitHash patternAndCircuitHash) {
         Promise<QueueCircuitState> promise = Promise.promise();
-        redisProvider.redis().onSuccess(redisAPI -> redisAPI.hget(buildInfosKey(patternAndCircuitHash.getCircuitHash()),
-                FIELD_STATE, event -> {
+        redisProvider.redis().onSuccess(redisAPI -> redisAPI.hget(
+                buildInfosKey(patternAndCircuitHash.getCircuitHash()), FIELD_STATE).onComplete(event -> {
                     if (event.failed()) {
                         promise.fail(event.cause());
                     } else {
@@ -106,7 +106,7 @@ public class RedisQueueCircuitBreakerStorage implements QueueCircuitBreakerStora
     @Override
     public Future<QueueCircuitState> getQueueCircuitState(String circuitHash) {
         Promise<QueueCircuitState> promise = Promise.promise();
-        redisProvider.redis().onSuccess(redisAPI -> redisAPI.hget(buildInfosKey(circuitHash), FIELD_STATE, event -> {
+        redisProvider.redis().onSuccess(redisAPI -> redisAPI.hget(buildInfosKey(circuitHash), FIELD_STATE).onComplete(event -> {
             if (event.failed()) {
                 promise.fail(event.cause());
             } else {
@@ -124,7 +124,7 @@ public class RedisQueueCircuitBreakerStorage implements QueueCircuitBreakerStora
     public Future<JsonObject> getQueueCircuitInformation(String circuitHash) {
         Promise<JsonObject> promise = Promise.promise();
         redisProvider.redis().onSuccess(redisAPI -> redisAPI.hmget(Arrays.asList(buildInfosKey(circuitHash), FIELD_STATE,
-                FIELD_FAILRATIO, FIELD_CIRCUIT, FIELD_METRICNAME), event -> {
+                FIELD_FAILRATIO, FIELD_CIRCUIT, FIELD_METRICNAME)).onComplete(event -> {
             if (event.failed()) {
                 promise.fail(event.cause());
             } else {
@@ -204,7 +204,7 @@ public class RedisQueueCircuitBreakerStorage implements QueueCircuitBreakerStora
     public Future<Void> lockQueue(String queueName, PatternAndCircuitHash patternAndCircuitHash) {
         Promise<Void> promise = Promise.promise();
         redisProvider.redis().onSuccess(redisAPI -> redisAPI.zadd(Arrays.asList(buildQueuesKey(patternAndCircuitHash.getCircuitHash()),
-                String.valueOf(System.currentTimeMillis()), queueName), event -> {
+                String.valueOf(System.currentTimeMillis()), queueName)).onComplete(event -> {
             if (event.failed()) {
                 promise.fail(event.cause().getMessage());
                 return;
@@ -217,8 +217,8 @@ public class RedisQueueCircuitBreakerStorage implements QueueCircuitBreakerStora
     @Override
     public Future<String> popQueueToUnlock() {
         Promise<String> promise = Promise.promise();
-        redisProvider.redis().onSuccess(redisAPI -> redisAPI.lpop(Collections.singletonList(getStorageQueuesToUnlock()),
-                event -> {
+        redisProvider.redis().onSuccess(redisAPI -> redisAPI.lpop(Collections.singletonList(getStorageQueuesToUnlock()))
+                .onComplete(event -> {
                     if (event.failed()) {
                         promise.fail(event.cause().getMessage());
                         return;
@@ -283,7 +283,7 @@ public class RedisQueueCircuitBreakerStorage implements QueueCircuitBreakerStora
 
     private Future<Void> closeCircuitsByKey(String key) {
         Promise<Void> promise = Promise.promise();
-        redisProvider.redis().onSuccess(redisAPI -> redisAPI.smembers(key, event -> {
+        redisProvider.redis().onSuccess(redisAPI -> redisAPI.smembers(key).onComplete(event -> {
             if (event.succeeded()) {
                 List<Future<Void>> promises = new ArrayList<>();
                 for (Response circuit : event.result()) {

@@ -186,7 +186,7 @@ public class DeltaHandler implements RuleProvider.RuleChangesObserver {
         handleDeltaEtag(request, storageName, log, updateDelta -> {
             if (updateDelta) {
                 // increment and get update-id
-                redisProvider.redis(storageName).onSuccess(redisAPI -> redisAPI.incr(SEQUENCE_KEY, reply -> {
+                redisProvider.redis(storageName).onSuccess(redisAPI -> redisAPI.incr(SEQUENCE_KEY).onComplete(reply -> {
                     if (reply.failed()) {
                         log.error("incr command for redisKey {} failed with cause: {}", SEQUENCE_KEY, logCause(reply));
                         handleError(request, "error incrementing/accessing sequence for update-id");
@@ -195,7 +195,7 @@ public class DeltaHandler implements RuleProvider.RuleChangesObserver {
 
                     final String resourceKey = getResourceKey(request.path(), false);
                     Long expireAfter = getExpireAfterValue(request, log);
-                    String updateId = String.valueOf(reply.result());
+                    String updateId = String.valueOf(reply.result().toLong());
 
                     // save to storage
                     saveDelta(resourceKey, storageName, updateId, expireAfter, event -> {
@@ -234,7 +234,7 @@ public class DeltaHandler implements RuleProvider.RuleChangesObserver {
          */
         final String requestEtag = request.headers().get(IF_NONE_MATCH_HEADER);
         final String etagResourceKey = getResourceKey(request.path(), true);
-        redisProvider.redis(storageName).onSuccess(redisAPI -> redisAPI.get(etagResourceKey, event -> {
+        redisProvider.redis(storageName).onSuccess(redisAPI -> redisAPI.get(etagResourceKey).onComplete(event -> {
             if (event.failed()) {
                 log.error("get command for redisKey {} failed with cause: {}", etagResourceKey, logCause(event));
                 callback.handle(Boolean.TRUE);
@@ -275,13 +275,13 @@ public class DeltaHandler implements RuleProvider.RuleChangesObserver {
         });
     }
 
-    private void saveDelta(String deltaKey, @Nullable String storageName, String deltaValue, Long expireAfter, Handler<AsyncResult<Object>> handler) {
+    private void saveDelta(String deltaKey, @Nullable String storageName, String deltaValue, Long expireAfter, Handler<AsyncResult<Response>> handler) {
         redisProvider.redis(storageName).onSuccess(redisAPI -> {
             List<String> options = new ArrayList<>(List.of(deltaKey, deltaValue));
             if (expireAfter != null) {
                 options.addAll(List.of("EX", expireAfter.toString()));
             }
-            redisAPI.set(options, (Handler) handler);
+            redisAPI.set(options).onComplete(handler);
         }).onFailure(throwable -> handler.handle(new FailedAsyncResult<>(throwable)));
     }
 
@@ -365,7 +365,12 @@ public class DeltaHandler implements RuleProvider.RuleChangesObserver {
             cReq.setChunked(true);
             request.handler(cReq::write);
             request.endHandler(v -> {
-                cReq.send(asyncResult1 -> {
+                cReq.send().onComplete(asyncResult1 -> {
+                    if (asyncResult1.failed()) {
+                        log.warn("Failed to send request to {}: {}", targetUri, asyncResult1.cause());
+                        handleError(request, "error fetching delta information");
+                        return;
+                    }
                     HttpClientResponse cRes = asyncResult1.result();
                     HttpServerRequestUtil.prepareResponse(request, cRes);
 

@@ -109,9 +109,9 @@ public class QueueClient implements RequestQueue {
      */
     @Override
     public void lockedEnqueue(HttpRequest queuedRequest, String queue, String lockRequestedBy, Handler<Boolean> doneHandler) {
-        vertx.eventBus().request(getRedisquesAddress(), buildLockedEnqueueOperation(queue,
-                queuedRequest.toJsonObject().put(QUEUE_TIMESTAMP, System.currentTimeMillis()).encode(), lockRequestedBy),
-                (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+        vertx.eventBus().<JsonObject>request(getRedisquesAddress(), buildLockedEnqueueOperation(queue,
+                queuedRequest.toJsonObject().put(QUEUE_TIMESTAMP, System.currentTimeMillis()).encode(), lockRequestedBy))
+                .onComplete(event -> {
                     boolean succeed = event.succeeded() && OK.equals(event.result().body().getString(STATUS));
                     if (succeed && monitoringHandler != null) {
                         monitoringHandler.updateLastUsedQueueSizeInformation(queue);
@@ -134,7 +134,7 @@ public class QueueClient implements RequestQueue {
     @Override
     public Future<Void> deleteLock(String queue) {
         Promise<Void> promise = Promise.promise();
-        vertx.eventBus().request(getRedisquesAddress(), buildDeleteLockOperation(queue), (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+        vertx.eventBus().<JsonObject>request(getRedisquesAddress(), buildDeleteLockOperation(queue)).onComplete(event -> {
             if (event.failed()) {
                 promise.fail(event.cause());
                 return;
@@ -159,7 +159,7 @@ public class QueueClient implements RequestQueue {
     @Override
     public Future<Void> deleteAllQueueItems(String queue, boolean unlock) {
         Promise<Void> promise = Promise.promise();
-        vertx.eventBus().request(getRedisquesAddress(), buildDeleteAllQueueItemsOperation(queue, unlock), (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+        vertx.eventBus().<JsonObject>request(getRedisquesAddress(), buildDeleteAllQueueItemsOperation(queue, unlock)).onComplete(event -> {
             if (event.succeeded()) {
                 promise.complete();
             } else {
@@ -172,9 +172,9 @@ public class QueueClient implements RequestQueue {
     @Override
     public Future<Void> enqueueFuture(HttpRequest queuedRequest, String queue) {
         Promise<Void> promise = Promise.promise();
-        vertx.eventBus().request(getRedisquesAddress(), buildEnqueueOperation(queue,
-                queuedRequest.toJsonObject().put(QUEUE_TIMESTAMP, System.currentTimeMillis()).encode()),
-                (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+        vertx.eventBus().<JsonObject>request(getRedisquesAddress(), buildEnqueueOperation(queue,
+                queuedRequest.toJsonObject().put(QUEUE_TIMESTAMP, System.currentTimeMillis()).encode()))
+                .onComplete(event -> {
                     if (OK.equals(event.result().body().getString(STATUS))) {
                         if(monitoringHandler != null) {
                             monitoringHandler.updateLastUsedQueueSizeInformation(queue);
@@ -233,8 +233,8 @@ public class QueueClient implements RequestQueue {
             if (doneHandler != null) doneHandler.handle(true);
             return;
         }
-        vertx.eventBus().request(getRedisquesAddress(), buildEnqueueOperation(queue, queuedRequest.toJsonObject().put(QUEUE_TIMESTAMP, System.currentTimeMillis()).encode()),
-                (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+        vertx.eventBus().<JsonObject>request(getRedisquesAddress(), buildEnqueueOperation(queue, queuedRequest.toJsonObject().put(QUEUE_TIMESTAMP, System.currentTimeMillis()).encode()))
+                .onComplete(event -> {
                     boolean succeed = false;
                     if (event.failed()) {
                         if (request != null) {

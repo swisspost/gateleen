@@ -6,7 +6,6 @@ import io.vertx.core.MultiMap;
 import io.vertx.core.Promise;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.*;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.slf4j.Logger;
@@ -155,7 +154,7 @@ public class Delegate {
             final String requestUri = matcher.replaceAll(requestObject.getString(URI));
 
             // headers of the delegate
-            HeadersMultiMap headers = createRequestHeaders(requestContainer, originalRequest.headers(), originalRequest.uri());
+            MultiMap headers = createRequestHeaders(requestContainer, originalRequest.headers(), originalRequest.uri());
 
             clientRequestCreator.createClientRequest(
                     HttpMethod.valueOf(requestObject.getString(METHOD)),
@@ -173,16 +172,28 @@ public class Delegate {
                 Buffer buf = payloadBuffer.result();
                 if (buf != null) {
                     delegateRequest.putHeader(HttpHeaders.CONTENT_LENGTH, String.valueOf(buf.length()));
-                    delegateRequest.send(buf, event -> doneHandler.handle(event.result()));
+                    delegateRequest.send(buf).onComplete(event -> {
+                        if (event.failed()) {
+                            LOG.warn("Delegate request {} failed: {}", requestUri, event.cause().getMessage());
+                        } else {
+                            doneHandler.handle(event.result());
+                        }
+                    });
                 } else {
-                    delegateRequest.send(event -> doneHandler.handle(event.result()));
+                    delegateRequest.send().onComplete(event -> {
+                        if (event.failed()) {
+                            LOG.warn("Delegate request {} failed: {}", requestUri, event.cause().getMessage());
+                        } else {
+                            doneHandler.handle(event.result());
+                        }
+                    });
                 }
             });
         });
     }
 
-    private HeadersMultiMap createRequestHeaders(DelegateRequest requestContainer, MultiMap originalRequestHeaders, String uri) {
-        HeadersMultiMap headers = new HeadersMultiMap();
+    private MultiMap createRequestHeaders(DelegateRequest requestContainer, MultiMap originalRequestHeaders, String uri) {
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
 
         JsonArray headersArray = requestContainer.getRequest().getJsonArray(HEADERS);
 

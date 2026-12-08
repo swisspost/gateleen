@@ -4,7 +4,6 @@ import io.vertx.core.Future;
 import io.vertx.core.MultiMap;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpServerResponse;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 
 /**
  * Dummy class implementing {@link HttpServerResponse}. Override this class for your needs.
@@ -16,7 +15,7 @@ public class DummyHttpServerResponse implements FastFailHttpServerResponse {
     private String statusMessage;
     private String resultBuffer;
 
-    private HeadersMultiMap headers = new HeadersMultiMap();
+    private MultiMap headers = MultiMap.caseInsensitiveMultiMap();
 
     public String getResultBuffer() {
         return resultBuffer;

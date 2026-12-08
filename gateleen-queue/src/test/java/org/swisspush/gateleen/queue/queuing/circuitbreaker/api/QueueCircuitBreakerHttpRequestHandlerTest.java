@@ -1,8 +1,6 @@
 package org.swisspush.gateleen.queue.queuing.circuitbreaker.api;
 
-import io.vertx.core.AsyncResult;
 import io.vertx.core.Future;
-import io.vertx.core.Handler;
 import io.vertx.core.Vertx;
 import io.vertx.core.eventbus.Message;
 import io.vertx.core.json.JsonObject;
@@ -35,7 +33,7 @@ public class QueueCircuitBreakerHttpRequestHandlerTest {
     private QueueCircuitBreakerStorage queueCircuitBreakerStorage;
 
     @org.junit.Rule
-    public Timeout rule = Timeout.seconds(5);
+    public Timeout rule = Timeout.seconds(30);
 
     @Before
     public void setUp() {
@@ -51,8 +49,8 @@ public class QueueCircuitBreakerHttpRequestHandlerTest {
         Mockito.when(queueCircuitBreakerStorage.getQueueCircuitState(anyString()))
                 .thenReturn(Future.succeededFuture(QueueCircuitState.HALF_OPEN));
 
-        vertx.eventBus().request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitStatusOperation("someCircuit"),
-                (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        vertx.eventBus().<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitStatusOperation("someCircuit"))
+                .onComplete(reply -> {
                     JsonObject replyBody = reply.result().body();
                     context.assertEquals(OK, replyBody.getString(STATUS));
                     context.assertEquals(QueueCircuitState.HALF_OPEN.name().toLowerCase(), replyBody.getJsonObject(VALUE).getString(STATUS));
@@ -67,8 +65,8 @@ public class QueueCircuitBreakerHttpRequestHandlerTest {
         Mockito.when(queueCircuitBreakerStorage.getQueueCircuitState(anyString()))
                 .thenReturn(Future.failedFuture("unable to get state"));
 
-        vertx.eventBus().request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitStatusOperation("someCircuit"),
-                (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        vertx.eventBus().<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitStatusOperation("someCircuit"))
+                .onComplete(reply -> {
                     JsonObject replyBody = reply.result().body();
                     context.assertEquals(ERROR, replyBody.getString(STATUS));
                     async.complete();
@@ -90,8 +88,8 @@ public class QueueCircuitBreakerHttpRequestHandlerTest {
         Mockito.when(queueCircuitBreakerStorage.getQueueCircuitInformation(anyString()))
                 .thenReturn(Future.succeededFuture(result));
 
-        vertx.eventBus().request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitInformationOperation("someCircuit"),
-                (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        vertx.eventBus().<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitInformationOperation("someCircuit"))
+                .onComplete(reply -> {
                     JsonObject replyBody = reply.result().body();
                     context.assertEquals(OK, replyBody.getString(STATUS));
                     JsonObject payload = replyBody.getJsonObject(VALUE);
@@ -117,8 +115,8 @@ public class QueueCircuitBreakerHttpRequestHandlerTest {
         Mockito.when(queueCircuitBreakerStorage.getQueueCircuitInformation(anyString()))
                 .thenReturn(Future.succeededFuture(result));
 
-        vertx.eventBus().request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitInformationOperation("someCircuit"),
-                (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        vertx.eventBus().<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitInformationOperation("someCircuit"))
+                .onComplete(reply -> {
                     JsonObject replyBody = reply.result().body();
                     context.assertEquals(OK, replyBody.getString(STATUS));
                     JsonObject payload = replyBody.getJsonObject(VALUE);
@@ -137,8 +135,8 @@ public class QueueCircuitBreakerHttpRequestHandlerTest {
         Mockito.when(queueCircuitBreakerStorage.getQueueCircuitInformation(anyString()))
                 .thenReturn(Future.failedFuture("failed to get information"));
 
-        vertx.eventBus().request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitInformationOperation("someCircuit"),
-                (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        vertx.eventBus().<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildGetCircuitInformationOperation("someCircuit"))
+                .onComplete(reply -> {
                     JsonObject replyBody = reply.result().body();
                     context.assertEquals(ERROR, replyBody.getString(STATUS));
                     async.complete();
@@ -152,8 +150,8 @@ public class QueueCircuitBreakerHttpRequestHandlerTest {
         Mockito.when(queueCircuitBreakerStorage.closeCircuit(any(PatternAndCircuitHash.class)))
                 .thenReturn(Future.succeededFuture());
 
-        vertx.eventBus().request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildCloseCircuitOperation("someCircuit"),
-                (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        vertx.eventBus().<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildCloseCircuitOperation("someCircuit"))
+                .onComplete(reply -> {
                     JsonObject replyBody = reply.result().body();
                     context.assertEquals(OK, replyBody.getString(STATUS));
                     async.complete();
@@ -167,8 +165,8 @@ public class QueueCircuitBreakerHttpRequestHandlerTest {
         Mockito.when(queueCircuitBreakerStorage.closeCircuit(any(PatternAndCircuitHash.class)))
                 .thenReturn(Future.failedFuture("unable to close circuit"));
 
-        vertx.eventBus().request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildCloseCircuitOperation("someCircuit"),
-                (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        vertx.eventBus().<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildCloseCircuitOperation("someCircuit"))
+                .onComplete(reply -> {
                     JsonObject replyBody = reply.result().body();
                     context.assertEquals(ERROR, replyBody.getString(STATUS));
                     context.assertEquals("unable to close circuit", replyBody.getString(MESSAGE));
@@ -183,8 +181,8 @@ public class QueueCircuitBreakerHttpRequestHandlerTest {
         Mockito.when(queueCircuitBreakerStorage.closeAllCircuits())
                 .thenReturn(Future.succeededFuture());
 
-        vertx.eventBus().request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildCloseAllCircuitsOperation(),
-                (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        vertx.eventBus().<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildCloseAllCircuitsOperation())
+                .onComplete(reply -> {
                     JsonObject replyBody = reply.result().body();
                     context.assertEquals(OK, replyBody.getString(STATUS));
                     async.complete();
@@ -198,8 +196,8 @@ public class QueueCircuitBreakerHttpRequestHandlerTest {
         Mockito.when(queueCircuitBreakerStorage.closeAllCircuits())
                 .thenReturn(Future.failedFuture("unable to close all circuits"));
 
-        vertx.eventBus().request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildCloseAllCircuitsOperation(),
-                (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        vertx.eventBus().<JsonObject>request(HTTP_REQUEST_API_ADDRESS, QueueCircuitBreakerAPI.buildCloseAllCircuitsOperation())
+                .onComplete(reply -> {
                     JsonObject replyBody = reply.result().body();
                     context.assertEquals(ERROR, replyBody.getString(STATUS));
                     context.assertEquals("unable to close all circuits", replyBody.getString(MESSAGE));

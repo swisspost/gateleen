@@ -6,7 +6,7 @@
 
     <groupId>org.swisspush.gateleen</groupId>
     <artifactId>gateleen</artifactId>
-    <version>2.1.66-SNAPSHOT</version>
+    <version>3.0.0-SNAPSHOT</version>
     <packaging>pom</packaging>
     <name>gateleen</name>
     <description>Middleware library based on Vert.x to build advanced JSON/REST communication servers</description>
@@ -69,18 +69,18 @@
         <json-smart.version>2.4.10</json-smart.version>
         <joda.version>2.12.6</joda.version>
         <jsonpath.version>2.9.0</jsonpath.version>
-        <micrometer.version>1.12.13</micrometer.version>
+        <micrometer.version>1.17.2</micrometer.version>
         <mockito.version>5.8.0</mockito.version>
-        <mod-metrics.version>3.0.0</mod-metrics.version>
+        <mod-metrics.version>3.2.0-SNAPSHOT</mod-metrics.version>
         <networknt.version>0.1.15</networknt.version>
         <rest-assured.version>4.4.0</rest-assured.version>
-        <redisques.version>4.1.38</redisques.version>
-        <rest-storage.version>3.1.1</rest-storage.version>
+        <redisques.version>4.2.0-SNAPSHOT</redisques.version>
+        <rest-storage.version>3.1.25-SNAPSHOT</rest-storage.version>
         <springframework.version>5.3.27</springframework.version>
         <slf4j.version>2.0.10</slf4j.version>
         <quartz.version>2.3.2</quartz.version>
-        <vertx.version>4.5.23</vertx.version>
-        <vertx-redis-client.version>4.5.2</vertx-redis-client.version>
+        <vertx.version>5.2.3</vertx.version>
+        <vertx-redis-client.version>5.2.3</vertx-redis-client.version>
         <wiremock.version>1.58</wiremock.version>
     </properties>
 
@@ -509,7 +509,7 @@
                 <plugin>
                     <groupId>org.jacoco</groupId>
                     <artifactId>jacoco-maven-plugin</artifactId>
-                    <version>0.8.7</version>
+                    <version>0.8.13</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>

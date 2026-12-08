@@ -6,8 +6,9 @@ import io.vertx.core.Future;
 import io.vertx.core.Handler;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.GoAway;
-import io.vertx.core.http.Http2Settings;
 import io.vertx.core.http.HttpConnection;
+import io.vertx.core.http.HttpSettings;
+import io.vertx.core.http.HttpVersion;
 import io.vertx.core.net.SocketAddress;
 import org.slf4j.Logger;
 
@@ -15,6 +16,7 @@ import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSession;
 import javax.security.cert.X509Certificate;
 import java.security.cert.Certificate;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -27,6 +29,11 @@ import static org.slf4j.LoggerFactory.getLogger;
 public class LocalHttpConnection implements HttpConnection {
 
     private static final Logger log = getLogger(LocalHttpConnection.class);
+
+    @Override
+    public HttpVersion protocolVersion() {
+        return HttpVersion.HTTP_1_1;
+    }
 
     @Override
     public HttpConnection goAway(long errorCode, int lastStreamId, Buffer debugData) {
@@ -43,18 +50,21 @@ public class LocalHttpConnection implements HttpConnection {
         throw new UnsupportedOperationException("LocalConnection don't support this");
     }
 
-    @Override
     public void shutdown(long timeout, Handler<AsyncResult<Void>> handler) {
         throw new UnsupportedOperationException("LocalConnection don't support this");
     }
 
-    @Override
     public Future<Void> shutdown(long timeoutMs) {
         throw new UnsupportedOperationException("LocalConnection don't support this");
     }
 
     @Override
     public Future<Void> shutdown(long timeout, TimeUnit unit) {
+        throw new UnsupportedOperationException("LocalConnection don't support this");
+    }
+
+    @Override
+    public Future<Void> shutdown(Duration timeout) {
         throw new UnsupportedOperationException("LocalConnection don't support this");
     }
 
@@ -76,31 +86,25 @@ public class LocalHttpConnection implements HttpConnection {
 
 
     @Override
-    public Http2Settings settings() {
+    public HttpSettings settings() {
         throw new UnsupportedOperationException("LocalConnection don't support this");
     }
 
     @Override
-    public Future<Void> updateSettings(Http2Settings settings) {
+    public Future<Void> updateSettings(HttpSettings settings) {
         throw new UnsupportedOperationException("LocalConnection don't support this");
     }
 
     @Override
-    public HttpConnection updateSettings(Http2Settings settings, Handler<AsyncResult<Void>> completionHandler) {
+    public HttpSettings remoteSettings() {
         throw new UnsupportedOperationException("LocalConnection don't support this");
     }
 
     @Override
-    public Http2Settings remoteSettings() {
+    public HttpConnection remoteSettingsHandler(Handler<HttpSettings> handler) {
         throw new UnsupportedOperationException("LocalConnection don't support this");
     }
 
-    @Override
-    public HttpConnection remoteSettingsHandler(Handler<Http2Settings> handler) {
-        throw new UnsupportedOperationException("LocalConnection don't support this");
-    }
-
-    @Override
     public HttpConnection ping(Buffer data, Handler<AsyncResult<Buffer>> pongHandler) {
         throw new UnsupportedOperationException("LocalConnection don't support this");
     }
@@ -110,7 +114,6 @@ public class LocalHttpConnection implements HttpConnection {
         throw new UnsupportedOperationException("LocalConnection don't support this");
     }
 
-    @Override
     public HttpConnection pingHandler(@Nullable Handler<Buffer> handler) {
         throw new UnsupportedOperationException("LocalConnection don't support this");
     }
@@ -152,7 +155,6 @@ public class LocalHttpConnection implements HttpConnection {
         throw new UnsupportedOperationException("LocalConnection don't support this");
     }
 
-    @Override
     public X509Certificate[] peerCertificateChain() throws SSLPeerUnverifiedException {
         throw new UnsupportedOperationException("LocalConnection don't support this");
     }

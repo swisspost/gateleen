@@ -65,7 +65,7 @@ public class EventBusWriter extends Writer {
             }
             if (eventBus != null) {
                 if (TransmissionMode.send == transmissionMode) {
-                    eventBus.request(address, buffer.toString(), options, (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+                    eventBus.<JsonObject>request(address, buffer.toString(), options).onComplete(reply -> {
                         if (reply.succeeded() && "ok".equals(reply.result().body().getString("status"))) {
                             log.debug("Successfully sent to (and got reply from) eventBus address {}", address);
                         } else {

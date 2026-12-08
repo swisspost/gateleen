@@ -13,7 +13,6 @@ import io.vertx.core.eventbus.EventBus;
 import io.vertx.core.eventbus.Message;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServerResponse;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.web.RoutingContext;
@@ -125,7 +124,7 @@ public class StorageForwarder extends AbstractForwarder {
         }
         log.debug("Forwarding {} request: {} to storage {} {} with rule {}", ctx.request().method(), ctx.request().uri(),
                 rule.getStorage(), targetUri, rule.getRuleIdentifier());
-        final HeadersMultiMap requestHeaders = new HeadersMultiMap();
+        final MultiMap requestHeaders = MultiMap.caseInsensitiveMultiMap();
         requestHeaders.addAll(ctx.request().headers());
 
         final HeaderFunctions.EvalScope evalScope = rule.getHeaderFunction().apply(requestHeaders);// Apply the header manipulation chain
@@ -151,8 +150,8 @@ public class StorageForwarder extends AbstractForwarder {
         Timer.Sample finalTimerSample = timerSample;
 
         ctx.request().endHandler(event ->
-                eventBus.request(address, requestBuffer, new DeliveryOptions().setSendTimeout(10000),
-                        (Handler<AsyncResult<Message<Buffer>>>) result -> {
+                eventBus.<Buffer>request(address, requestBuffer, new DeliveryOptions().setSendTimeout(10000))
+                        .onComplete(result -> {
                             HttpServerResponse response = ctx.response();
                             if (monitoringHandler != null) {
                                 monitoringHandler.stopRequestMetricTracking(rule.getMetricName(), finalStartTime, ctx.request().uri());
@@ -215,7 +214,7 @@ public class StorageForwarder extends AbstractForwarder {
                                     loggingHandler.appendResponsePayload(data, responseHeaders);
                                 }
                                 loggingHandler.log(ctx.request().uri(), ctx.request().method(), statusCode, statusMessage,
-                                        requestHeaders, responseHeaders != null ? responseHeaders : new HeadersMultiMap());
+                                        requestHeaders, responseHeaders != null ? responseHeaders : MultiMap.caseInsensitiveMultiMap());
                             }
 
                         }));

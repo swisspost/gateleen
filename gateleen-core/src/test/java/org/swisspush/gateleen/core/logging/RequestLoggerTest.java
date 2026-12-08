@@ -1,9 +1,10 @@
 package org.swisspush.gateleen.core.logging;
 
-import io.vertx.core.Handler;
+import io.vertx.core.Future;
 import io.vertx.core.MultiMap;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.eventbus.EventBus;
+import io.vertx.core.eventbus.Message;
 
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServerResponse;
@@ -18,7 +19,6 @@ import org.swisspush.gateleen.core.http.DummyHttpServerResponse;
 import org.swisspush.gateleen.core.util.Address;
 import org.swisspush.gateleen.core.util.StatusCode;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.swisspush.gateleen.core.logging.RequestLogger.*;
 
@@ -35,6 +35,7 @@ public class RequestLoggerTest {
     @Test
     public void testLogRequest(TestContext context){
         EventBus eventBus = Mockito.mock(EventBus .class);
+        stubSuccessfulLogRequest(eventBus);
         MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.add("Content-Type", "application/json");
         headers.add("x-rp-unique_id", "123456");
@@ -54,12 +55,13 @@ public class RequestLoggerTest {
         expected.put(BODY, Buffer.buffer(body.encode()).toString());
 
         Mockito.verify(eventBus, Mockito.times(1))
-                .request(eq(Address.requestLoggingConsumerAddress()), eq(expected), any(Handler.class));
+                .request(eq(Address.requestLoggingConsumerAddress()), eq(expected));
     }
 
     @Test
     public void testLogRequestResponseHeaders(TestContext context){
         EventBus eventBus = Mockito.mock(EventBus .class);
+        stubSuccessfulLogRequest(eventBus);
         MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.add("Content-Type", "application/json");
         headers.add("x-rp-unique_id", "123456");
@@ -84,7 +86,14 @@ public class RequestLoggerTest {
         expected.put(BODY, Buffer.buffer(body.encode()).toString());
 
         Mockito.verify(eventBus, Mockito.times(1))
-                .request(eq(Address.requestLoggingConsumerAddress()), eq(expected), any(Handler.class));
+                .request(eq(Address.requestLoggingConsumerAddress()), eq(expected));
+    }
+
+    private void stubSuccessfulLogRequest(EventBus eventBus) {
+        Message<JsonObject> reply = Mockito.mock(Message.class);
+        Mockito.when(reply.body()).thenReturn(new JsonObject());
+        Mockito.when(eventBus.<JsonObject>request(Mockito.anyString(), Mockito.any(JsonObject.class)))
+                .thenReturn(Future.succeededFuture(reply));
     }
 
     static class MockedRequest extends DummyHttpServerRequest {

@@ -289,12 +289,12 @@ public class ReducedPropagationManagerTest {
         String expectedErrorMessage = "Tried to process an expired queue without a valid queue name. Going to stop here";
 
         // send event bus message with 'null' as queue name
-        vertx.eventBus().request(PROCESSOR_ADDRESS, null, (Handler<AsyncResult<Message<JsonObject>>>) nullQueueEvent -> {
+        vertx.eventBus().<JsonObject>request(PROCESSOR_ADDRESS, null).onComplete(nullQueueEvent -> {
             context.assertEquals(ERROR, nullQueueEvent.result().body().getString(STATUS));
             context.assertEquals(expectedErrorMessage, nullQueueEvent.result().body().getString(MESSAGE));
 
             // send event bus message with an empty string as queue name
-            vertx.eventBus().request(PROCESSOR_ADDRESS, "", (Handler<AsyncResult<Message<JsonObject>>>) emptyQueueEvent -> {
+            vertx.eventBus().<JsonObject>request(PROCESSOR_ADDRESS, "").onComplete(emptyQueueEvent -> {
                 context.assertEquals(ERROR, emptyQueueEvent.result().body().getString(STATUS));
                 context.assertEquals(expectedErrorMessage, emptyQueueEvent.result().body().getString(MESSAGE));
                 async.complete();
@@ -308,7 +308,7 @@ public class ReducedPropagationManagerTest {
         Mockito.when(reducedPropagationStorage.getQueueRequest(anyString())).thenReturn(Future.failedFuture("boom: getQueueRequest failed"));
 
         String expiredQueue = "myExpiredQueue";
-        vertx.eventBus().request(PROCESSOR_ADDRESS, expiredQueue, (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+        vertx.eventBus().<JsonObject>request(PROCESSOR_ADDRESS, expiredQueue).onComplete(event -> {
             context.assertTrue(event.succeeded());
             context.assertEquals(ERROR, event.result().body().getString(STATUS));
             context.assertEquals("boom: getQueueRequest failed", event.result().body().getString(MESSAGE));
@@ -327,7 +327,7 @@ public class ReducedPropagationManagerTest {
         Mockito.when(reducedPropagationStorage.getQueueRequest(anyString())).thenReturn(Future.succeededFuture(null));
 
         String expiredQueue = "myExpiredQueue";
-        vertx.eventBus().request(PROCESSOR_ADDRESS, expiredQueue, (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+        vertx.eventBus().<JsonObject>request(PROCESSOR_ADDRESS, expiredQueue).onComplete(event -> {
             context.assertTrue(event.succeeded());
             context.assertEquals(ERROR, event.result().body().getString(STATUS));
             context.assertEquals("stored queue request for queue 'myExpiredQueue' is null", event.result().body().getString(MESSAGE));
@@ -349,7 +349,7 @@ public class ReducedPropagationManagerTest {
         String expiredQueue = "myExpiredQueue";
         String managerQueue = MANAGER_QUEUE_PREFIX + expiredQueue;
 
-        vertx.eventBus().request(PROCESSOR_ADDRESS, expiredQueue, (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+        vertx.eventBus().<JsonObject>request(PROCESSOR_ADDRESS, expiredQueue).onComplete(event -> {
             context.assertTrue(event.succeeded());
             context.assertEquals(ERROR, event.result().body().getString(STATUS));
             context.assertEquals("boom: deleteAllQueueItems failed", event.result().body().getString(MESSAGE));
@@ -374,7 +374,7 @@ public class ReducedPropagationManagerTest {
         String expiredQueue = "myExpiredQueue";
         String managerQueue = MANAGER_QUEUE_PREFIX + expiredQueue;
 
-        vertx.eventBus().request(PROCESSOR_ADDRESS, expiredQueue, (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+        vertx.eventBus().<JsonObject>request(PROCESSOR_ADDRESS, expiredQueue).onComplete(event -> {
             context.assertTrue(event.succeeded());
             context.assertEquals(ERROR, event.result().body().getString(STATUS));
             context.assertEquals("Request fields 'uri' and 'method' must be set", event.result().body().getString(MESSAGE));
@@ -403,7 +403,7 @@ public class ReducedPropagationManagerTest {
         String expiredQueue = "myExpiredQueue";
         String managerQueue = MANAGER_QUEUE_PREFIX + expiredQueue;
 
-        vertx.eventBus().request(PROCESSOR_ADDRESS, expiredQueue, (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+        vertx.eventBus().<JsonObject>request(PROCESSOR_ADDRESS, expiredQueue).onComplete(event -> {
             context.assertTrue(event.succeeded());
             context.assertEquals(ERROR, event.result().body().getString(STATUS));
             context.assertEquals("boom: enqueueFuture failed", event.result().body().getString(MESSAGE));
@@ -434,7 +434,7 @@ public class ReducedPropagationManagerTest {
         Mockito.when(reducedPropagationStorage.removeQueueRequest(eq(expiredQueue))).thenReturn(Future.succeededFuture());
         Mockito.when(requestQueue.deleteAllQueueItems(eq(expiredQueue), anyBoolean())).thenReturn(Future.failedFuture("boom: deleteAllQueueItems failed"));
 
-        vertx.eventBus().request(PROCESSOR_ADDRESS, expiredQueue, (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+        vertx.eventBus().<JsonObject>request(PROCESSOR_ADDRESS, expiredQueue).onComplete(event -> {
             context.assertTrue(event.succeeded());
             context.assertEquals(ERROR, event.result().body().getString(STATUS));
             context.assertEquals("boom: deleteAllQueueItems failed", event.result().body().getString(MESSAGE));
@@ -464,7 +464,7 @@ public class ReducedPropagationManagerTest {
         Mockito.when(reducedPropagationStorage.removeQueueRequest(eq(expiredQueue))).thenReturn(Future.succeededFuture());
         Mockito.when(requestQueue.deleteAllQueueItems(eq(expiredQueue), anyBoolean())).thenReturn(Future.succeededFuture());
 
-        vertx.eventBus().request(PROCESSOR_ADDRESS, expiredQueue, (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+        vertx.eventBus().<JsonObject>request(PROCESSOR_ADDRESS, expiredQueue).onComplete(event -> {
             context.assertTrue(event.succeeded());
             context.assertEquals(OK, event.result().body().getString(STATUS));
             context.assertEquals("Successfully deleted lock and all queue items of queue myExpiredQueue", event.result().body().getString(MESSAGE));

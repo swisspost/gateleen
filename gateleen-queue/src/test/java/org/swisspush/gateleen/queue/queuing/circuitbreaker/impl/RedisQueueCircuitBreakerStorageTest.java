@@ -1,6 +1,5 @@
 package org.swisspush.gateleen.queue.queuing.circuitbreaker.impl;
 
-import io.vertx.core.CompositeFuture;
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonObject;
@@ -56,7 +55,8 @@ public class RedisQueueCircuitBreakerStorageTest {
     @BeforeClass
     public static void setupStorage(){
         Vertx vertx = Vertx.vertx();
-        RedisAPI redisAPI = RedisAPI.api(new RedisClient(vertx, new NetClientOptions(), new PoolOptions(), new RedisStandaloneConnectOptions(), TracingPolicy.IGNORE));
+        RedisAPI redisAPI = RedisAPI.api(new RedisClient(vertx, new NetClientOptions(), new PoolOptions(),
+                () -> Future.succeededFuture(new RedisStandaloneConnectOptions()), TracingPolicy.IGNORE));
         storage = new RedisQueueCircuitBreakerStorage(() -> Future.succeededFuture(redisAPI), newGateleenWastefulExceptionFactory());
     }
 
@@ -261,7 +261,8 @@ public class RedisQueueCircuitBreakerStorageTest {
     @Test
     public void testUpdateStatisticsWithCustomStoragePrefix(TestContext context){
         Vertx vertx = Vertx.vertx();
-        RedisAPI redisAPI = RedisAPI.api(new RedisClient(vertx, new NetClientOptions(), new PoolOptions(), new RedisStandaloneConnectOptions(), TracingPolicy.IGNORE));
+        RedisAPI redisAPI = RedisAPI.api(new RedisClient(vertx, new NetClientOptions(), new PoolOptions(),
+                () -> Future.succeededFuture(new RedisStandaloneConnectOptions()), TracingPolicy.IGNORE));
         storage = new RedisQueueCircuitBreakerStorage("gateleen.{queue-circuit-breaker}:", () -> Future.succeededFuture(redisAPI), newGateleenWastefulExceptionFactory());
 
         Async async = context.async();
@@ -323,7 +324,7 @@ public class RedisQueueCircuitBreakerStorageTest {
         Future<UpdateStatisticsResult> f2 = storage.updateStatistics(patternAndCircuitHash, "req_2", 2, errorThreshold, entriesMaxAgeMS, minQueueSampleCount, maxQueueSampleCount, QueueResponseType.FAILURE);
         Future<UpdateStatisticsResult> f3 = storage.updateStatistics(patternAndCircuitHash, "req_3", 3, errorThreshold, entriesMaxAgeMS, minQueueSampleCount, maxQueueSampleCount, QueueResponseType.FAILURE);
 
-        CompositeFuture.all(f1, f2, f3).onComplete(event -> {
+        Future.all(f1, f2, f3).onComplete(event -> {
             context.assertTrue(event.succeeded());
             context.assertEquals(1L, jedis.zcard(key(circuitHash, QueueResponseType.SUCCESS)));
             context.assertEquals(2L, jedis.zcard(key(circuitHash, QueueResponseType.FAILURE)));

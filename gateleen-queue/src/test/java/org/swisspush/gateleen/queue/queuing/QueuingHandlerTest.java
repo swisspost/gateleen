@@ -6,7 +6,6 @@ import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.http.HttpServerResponse;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import org.joda.time.DateTime;
 import org.junit.Test;
 import org.mockito.Mockito;
@@ -36,7 +35,7 @@ public class QueuingHandlerTest {
 
     @Test
     public void isRequestExpired_returnsFalseWhenClientTimestampHeaderIsMissing() {
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set(EXPIRE_AFTER_HEADER, "1");
 
         assertFalse(QueuingHandler.isRequestExpired(headers));
@@ -44,7 +43,7 @@ public class QueuingHandlerTest {
 
     @Test
     public void isRequestExpired_returnsFalseWhenClientTimestampIsNotParseable() {
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set(CLIENT_TIMESTAMP_HEADER, "not-a-valid-timestamp");
         headers.set(EXPIRE_AFTER_HEADER, "1");
 
@@ -53,7 +52,7 @@ public class QueuingHandlerTest {
 
     @Test
     public void isRequestExpired_returnsFalseWhenNoExpireHeadersArePresent() {
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set(CLIENT_TIMESTAMP_HEADER, ExpiryCheckHandler.printDateTime(DateTime.now().minusHours(1)));
 
         assertFalse(QueuingHandler.isRequestExpired(headers));
@@ -61,7 +60,7 @@ public class QueuingHandlerTest {
 
     @Test
     public void isRequestExpired_returnsTrueWhenExpireAfterElapsedSinceClientTimestamp() {
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set(CLIENT_TIMESTAMP_HEADER, ExpiryCheckHandler.printDateTime(DateTime.now().minusSeconds(10)));
         headers.set(EXPIRE_AFTER_HEADER, "1");
 
@@ -70,7 +69,7 @@ public class QueuingHandlerTest {
 
     @Test
     public void isRequestExpired_returnsFalseWhenExpireAfterNotYetElapsedSinceClientTimestamp() {
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set(CLIENT_TIMESTAMP_HEADER, ExpiryCheckHandler.printDateTime(DateTime.now()));
         headers.set(EXPIRE_AFTER_HEADER, "3600");
 
@@ -79,7 +78,7 @@ public class QueuingHandlerTest {
 
     @Test
     public void isRequestExpired_queueExpireAfterOverridesExpireAfter() {
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         // X-Expire-After alone would NOT be expired yet, but x-queue-expire-after overrides it and IS expired
         headers.set(CLIENT_TIMESTAMP_HEADER, ExpiryCheckHandler.printDateTime(DateTime.now().minusSeconds(10)));
         headers.set(EXPIRE_AFTER_HEADER, "3600");
@@ -90,7 +89,7 @@ public class QueuingHandlerTest {
 
     @Test
     public void isRequestExpired_returnsFalseWhenExpireAfterIsInfinite() {
-        MultiMap headers = new HeadersMultiMap();
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set(CLIENT_TIMESTAMP_HEADER, ExpiryCheckHandler.printDateTime(DateTime.now().minusHours(1)));
         headers.set(EXPIRE_AFTER_HEADER, "-1");
 
@@ -100,7 +99,7 @@ public class QueuingHandlerTest {
     @Test
     public void handle_expiredRequestReturnsAcceptedByDefault() {
         DummyHttpServerResponse response = new DummyHttpServerResponse();
-        HeadersMultiMap headers = expiredQueueHeaders();
+        MultiMap headers = expiredQueueHeaders();
         RequestQueue requestQueue = Mockito.mock(RequestQueue.class);
 
         QueuingHandler handler = new QueuingHandler(
@@ -122,7 +121,7 @@ public class QueuingHandlerTest {
     @Test
     public void handle_expiredRequestReturnsConfiguredStatusCode() {
         DummyHttpServerResponse response = new DummyHttpServerResponse();
-        HeadersMultiMap headers = expiredQueueHeaders();
+        MultiMap headers = expiredQueueHeaders();
         RequestQueue requestQueue = Mockito.mock(RequestQueue.class);
 
         QueuingHandler handler = new QueuingHandler(
@@ -142,15 +141,15 @@ public class QueuingHandlerTest {
         Mockito.verifyNoInteractions(requestQueue);
     }
 
-    private HeadersMultiMap expiredQueueHeaders() {
-        HeadersMultiMap headers = new HeadersMultiMap();
+    private MultiMap expiredQueueHeaders() {
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
         headers.set(QueuingHandler.QUEUE_HEADER, "my-queue");
         headers.set(CLIENT_TIMESTAMP_HEADER, ExpiryCheckHandler.printDateTime(DateTime.now().minusSeconds(10)));
         headers.set(EXPIRE_AFTER_HEADER, "1");
         return headers;
     }
 
-    private HttpServerRequest requestWith(HeadersMultiMap headers, DummyHttpServerResponse response) {
+    private HttpServerRequest requestWith(MultiMap headers, DummyHttpServerResponse response) {
         return new DummyHttpServerRequest() {
             @Override
             public MultiMap headers() {

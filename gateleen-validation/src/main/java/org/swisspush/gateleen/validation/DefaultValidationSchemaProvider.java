@@ -7,7 +7,6 @@ import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpClientResponse;
 import io.vertx.core.http.HttpMethod;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.swisspush.gateleen.core.http.ClientRequestCreator;
@@ -27,7 +26,7 @@ public class DefaultValidationSchemaProvider implements ValidationSchemaProvider
     private static final JsonSchemaFactory JSON_SCHEMA_FACTORY = JsonSchemaFactory.getInstance();
 
     private final Map<String, SchemaEntry> cachedSchemas;
-    private final HeadersMultiMap defaultRequestHeaders;
+    private final MultiMap defaultRequestHeaders;
 
     private static final int TIMEOUT_MS = 30000;
     private static final String CONTENT_TYPE_HEADER = "Content-Type";
@@ -57,7 +56,7 @@ public class DefaultValidationSchemaProvider implements ValidationSchemaProvider
                                            Map<String, String> defaultRequestHeaders) {
         this.clientRequestCreator = clientRequestCreator;
         this.cachedSchemas = new HashMap<>();
-        this.defaultRequestHeaders = new HeadersMultiMap();
+        this.defaultRequestHeaders = MultiMap.caseInsensitiveMultiMap();
         this.defaultRequestHeaders.addAll(defaultRequestHeaders);
 
         vertx.setPeriodic(cacheCleanupInterval.toMillis(), event -> cleanupCachedSchemas());
@@ -68,7 +67,7 @@ public class DefaultValidationSchemaProvider implements ValidationSchemaProvider
         cachedSchemas.entrySet().removeIf(entry -> entry.getValue().expiration().isBefore(Instant.now()));
     }
 
-    private HeadersMultiMap defaultRequestHeaders() {
+    private MultiMap defaultRequestHeaders() {
         return defaultRequestHeaders;
     }
 
@@ -86,7 +85,7 @@ public class DefaultValidationSchemaProvider implements ValidationSchemaProvider
             }
         }
 
-        HeadersMultiMap headers = defaultRequestHeaders();
+        MultiMap headers = defaultRequestHeaders();
         headers.add("Accept", "application/json");
         headers.add(SELF_REQUEST_HEADER, "true");
 
@@ -117,7 +116,12 @@ public class DefaultValidationSchemaProvider implements ValidationSchemaProvider
                         throwable.getMessage());
             }
             });
-            fetchSchemaRequest.send(responseAsyncResult -> {
+            fetchSchemaRequest.send().onComplete(responseAsyncResult -> {
+                if (responseAsyncResult.failed()) {
+                    log.warn("Failed to fetch schema from {}", schemaLocation.schemaLocation(), responseAsyncResult.cause());
+                    promise.complete(Optional.empty());
+                    return;
+                }
                 HttpClientResponse cRes = responseAsyncResult.result();
                 cRes.bodyHandler(data -> {
                     if (StatusCode.OK.getStatusCode() == cRes.statusCode()) {
