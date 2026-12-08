@@ -69,8 +69,8 @@ public class KafkaProducerRepository {
             futures.add(closeFuture);
         }
 
-        // wait for all producers to be closed
-        Future.all(futures).onComplete(event -> {
+        // wait for all producers to be closed, also when some of them failed to close
+        Future.join(futures).onComplete(event -> {
             kafkaProducers.clear();
             promise.complete();
         });

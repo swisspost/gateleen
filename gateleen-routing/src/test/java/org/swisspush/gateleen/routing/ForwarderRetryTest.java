@@ -1526,6 +1526,22 @@ public class ForwarderRetryTest {
      * @return mocked routing context
      */
     private RoutingContext buildRoutingContext(HttpMethod method, HttpServerResponse response, MultiMap headers, String uri) {
+        return buildRoutingContext(method, response, headers, uri, null);
+    }
+
+    /**
+     * Like {@link #buildRoutingContext(HttpMethod, HttpServerResponse, MultiMap, String)}, but the fake
+     * request exposes the given (possibly mocked) connection.
+     *
+     * @param method HTTP method exposed by the fake request
+     * @param response response returned by the fake request
+     * @param headers headers exposed by the fake request
+     * @param uri request URI and path exposed by the fake request
+     * @param connection connection exposed by the fake request, or {@code null} for none
+     * @return mocked routing context
+     */
+    private RoutingContext buildRoutingContext(HttpMethod method, HttpServerResponse response, MultiMap headers, String uri,
+                                               HttpConnection connection) {
         DummyHttpServerRequest fakeRequest = new DummyHttpServerRequest() {
             @Override public HttpMethod method() { return method; }
             @Override public String uri() { return uri; }
@@ -1535,7 +1551,7 @@ public class ForwarderRetryTest {
             @Override public boolean isEnded() { return true; }
             @Override public DummyHttpServerRequest pause() { return this; }
             @Override public DummyHttpServerRequest resume() { return this; }
-            @Override public HttpConnection connection() { return null; }
+            @Override public HttpConnection connection() { return connection; }
             @Override public DummyHttpServerRequest exceptionHandler(Handler<Throwable> handler) { return this; }
         };
 
@@ -3342,6 +3358,105 @@ public class ForwarderRetryTest {
         settled.awaitSuccess(AWAIT_MS);
         ctx.assertEquals(1, afterCalls.get());
         ctx.assertEquals(1, hits.get());
+    }
+
+    /**
+     * Regression for the Vert.x 5 pipe: a write of the streamed 200 to the client fails (a failed
+     * write future, not a TCP disconnect) while the backend still completes the response. The
+     * failed pipe drops its upstream handlers; asserts the downstream response is reset instead of
+     * ended, the response is logged once and the after handler is called once, as for a client
+     * disconnect. Like an HTTP/1 server response, resetting closes the connection, so the connection
+     * close handler runs after the write failure handling and must not undo it.
+     */
+    @Test
+    public void testFailedDownstreamWriteStillFinalizesSuccessfulResponse(TestContext ctx) {
+        assertFailedDownstreamWriteFinalizesSuccessfulResponse(ctx, false);
+    }
+
+    /**
+     * Like {@link #testFailedDownstreamWriteStillFinalizesSuccessfulResponse}, but for a 'local'
+     * rule, whose upstream response is the in-process response of the self client (which has no
+     * {@code end()} future).
+     */
+    @Test
+    public void testFailedDownstreamWriteStillFinalizesSuccessfulLocalResponse(TestContext ctx) {
+        assertFailedDownstreamWriteFinalizesSuccessfulResponse(ctx, true);
+    }
+
+    /**
+     * Streams a 200 from a progressive backend to a client whose second write fails and whose
+     * connection close handler runs after the reset; asserts the request is finalized like a client
+     * disconnect (reset, logged once, after handler called once).
+     *
+     * @param ctx   Vert.x unit context
+     * @param local {@code true} to forward through a 'local' rule (self client) to the backend rule
+     */
+    private void assertFailedDownstreamWriteFinalizesSuccessfulResponse(TestContext ctx, boolean local) {
+        AtomicInteger hits = new AtomicInteger();
+        int port = startProgressiveBackend(ctx, hits, 200, null);
+        AtomicInteger afterCalls = new AtomicInteger();
+        AtomicInteger writes = new AtomicInteger();
+        AtomicInteger resets = new AtomicInteger();
+        AtomicReference<Handler<Void>> closeHandler = new AtomicReference<>();
+        HttpConnection connection = mock(HttpConnection.class);
+        when(connection.closeHandler(any())).thenAnswer(invocation -> {
+            closeHandler.set(invocation.getArgument(0));
+            return connection;
+        });
+        Async afterCalled = ctx.async();
+        Async ended = ctx.async();
+        CapturingResponse response = new CapturingResponse(ended) {
+            @Override
+            public Future<Void> write(Buffer data) {
+                return writes.incrementAndGet() == 1 ? super.write(data)
+                        : Future.failedFuture("simulated downstream write failure");
+            }
+
+            @Override
+            public Future<Void> reset() {
+                return reset(0L);
+            }
+
+            @Override
+            public Future<Void> reset(long code) {
+                resets.incrementAndGet();
+                Handler<Void> handler = closeHandler.get();
+                if (handler != null) {
+                    vertx.runOnContext(v -> handler.handle(null));
+                }
+                return Future.succeededFuture();
+            }
+        };
+
+        int requestLogs = countRequestLogEvents(ctx, (manager, appenders) -> {
+            Rule rule = buildRule(port);
+            Forwarder forwarder;
+            if (local) {
+                Forwarder inner = buildForwarder(rule, vertx.createHttpClient(rule.buildHttpClientOptions()));
+                Rule outerRule = buildRule(1);
+                outerRule.setScheme("local");
+                forwarder = buildForwarder(outerRule, newSelfClient(inner), manager, appenders, null);
+            } else {
+                forwarder = buildForwarder(rule, vertx.createHttpClient(rule.buildHttpClientOptions()),
+                        manager, appenders, null);
+            }
+            forwarder.handle(buildRoutingContext(HttpMethod.GET, response, MultiMap.caseInsensitiveMultiMap(),
+                    REQUEST_URI, connection), Buffer.buffer("payload"), ignored -> {
+                if (afterCalls.incrementAndGet() == 1) {
+                    afterCalled.complete();
+                }
+            });
+            afterCalled.awaitSuccess(AWAIT_MS);
+        });
+
+        ctx.assertNotNull(closeHandler.get(), "The forwarder must register a connection close handler");
+        ctx.assertEquals(1, requestLogs, "The received response must be logged exactly once");
+        ctx.assertEquals(1, afterCalls.get());
+        ctx.assertEquals(1, resets.get(), "The downstream response must be reset after the failed write");
+        ctx.assertEquals(0, response.endCalls.get(), "A partially written response must not be ended as complete");
+        ctx.assertEquals(2, writes.get(), "No more writes are expected after the failed one");
+        ctx.assertEquals(1, hits.get());
+        ended.complete();
     }
 
     // -------------------------------------------------------------------------

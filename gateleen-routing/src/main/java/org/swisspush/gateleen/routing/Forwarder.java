@@ -7,6 +7,7 @@ import io.netty.channel.ConnectTimeoutException;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.vertx.core.AsyncResult;
 import io.vertx.core.Future;
+import io.vertx.core.Promise;
 import io.vertx.core.Handler;
 import io.vertx.core.MultiMap;
 import io.vertx.core.Vertx;
@@ -1419,7 +1420,7 @@ public class Forwarder extends AbstractForwarder {
             if (result.succeeded()) {
                 onUpstreamResponseEnd(null, ctx);
             } else {
-                ctx.log.warn("Failed to transfer the upstream response body", result.cause());
+                onDownstreamWriteFailure(ctx, result.cause());
             }
         });
 
@@ -1457,8 +1458,7 @@ public class Forwarder extends AbstractForwarder {
             /* TODO WARN: there are some impls, which JUST IGNORE our handler
              *      registration, aka they break the promised API contract! */
             connection.closeHandler((Void v) -> {
-                // Set before finishing, so a concurrently completing response end sees it.
-                ctx.finishedByClientClose = !ctx.finished.get();
+                markFinishedByClientClose(ctx);
                 finishRequest(ctx, ctx.upRes.statusCode(), "Client connection closed before the response was completed");
                 unpump.accept("Unpump after the client connection was closed");
             });
@@ -1466,6 +1466,77 @@ public class Forwarder extends AbstractForwarder {
             ctx.log.warn("TODO No way to call 'unpump.run()' in the right moment. As there seems"
                     + " to be no event we could register a handler for. Gateleen wishes you"
                     + " some happy timeouts ({})", ctx.dnReq.uri());
+        }
+    }
+
+    /**
+     * Called when writing the upstream response to the client failed. The failed pipe has removed
+     * its handlers from the upstream response, so {@link #onUpstreamResponseEnd} would never be
+     * reached. Handles it like a client disconnect: finishes the request, resets the downstream
+     * response and keeps draining the upstream response, whose completion (tracked via its end
+     * future) still logs the response and calls the after handler for a 2xx response.
+     *
+     * @param ctx   the per-request context
+     * @param cause the write failure
+     */
+    private void onDownstreamWriteFailure(RequestCtx ctx, Throwable cause) {
+        ctx.log.warn("Failed to write the response of '{} {}' to the client", ctx.dnReq.method(), ctx.targetUri, cause);
+        markFinishedByClientClose(ctx);
+        finishRequest(ctx, ctx.upRes.statusCode(), "Failed to write the response to the client: " + cause.getMessage());
+        try {
+            ctx.dnRsp.reset();
+        } catch (RuntimeException ex) {
+            ctx.log.debug("Failed to reset the downstream response for '{}'", ctx.targetUri, ex);
+        }
+        upstreamResponseEnd(ctx.upRes).onComplete(upstreamEnd -> {
+            if (upstreamEnd.succeeded()) {
+                onUpstreamResponseEnd(null, ctx);
+            } else {
+                ctx.log.debug("Upstream response of '{}' failed after the client write failure", ctx.targetUri,
+                        upstreamEnd.cause());
+            }
+        });
+        try {
+            ctx.upRes.exceptionHandler(this::doNothing);
+            ctx.upRes.handler(this::doNothing);
+        } catch (IllegalStateException ex) {
+            // The upstream response already ended, its end future handles the completion.
+            ctx.log.trace("Upstream response of '{}' already ended", ctx.targetUri, ex);
+        }
+        ctx.upRes.resume();
+    }
+
+    /**
+     * Returns a future completed when the given upstream response was received completely. The
+     * in-process response of a 'local' rule ({@code LocalHttpServerResponse}) does not support
+     * {@link HttpClientResponse#end()}; its end handler is used instead, which it also calls if the
+     * response already ended once a data handler is set again.
+     *
+     * @param upRes the upstream response
+     * @return future completed when the upstream response ended
+     */
+    private static Future<Void> upstreamResponseEnd(HttpClientResponse upRes) {
+        try {
+            return upRes.end();
+        } catch (UnsupportedOperationException ex) {
+            Promise<Void> ended = Promise.promise();
+            upRes.endHandler(v -> ended.tryComplete());
+            return ended.future();
+        }
+    }
+
+    /**
+     * Marks the request as finished by a client close (connection closed or a write to it failed)
+     * if it is not yet finished. Called before finishing, so a concurrently completing response end
+     * sees it. Never resets the flag: both the connection close handler and the write failure path
+     * may run for the same request (e.g. resetting the response closes an HTTP/1 connection), and
+     * the second one must not clear the mark set by the first.
+     *
+     * @param ctx the per-request context
+     */
+    private static void markFinishedByClientClose(RequestCtx ctx) {
+        if (!ctx.finished.get()) {
+            ctx.finishedByClientClose = true;
         }
     }
 
@@ -1733,7 +1804,7 @@ public class Forwarder extends AbstractForwarder {
         private final AtomicBoolean finished = new AtomicBoolean();
         /** Guards {@link LoggingHandler#log()} so a received response is logged exactly once. */
         private final AtomicBoolean responseLogged = new AtomicBoolean();
-        /** Set when the client closed the connection before the request was otherwise finished. */
+        /** Set when the client closed the connection (or writing to it failed) before the request was otherwise finished. */
         private volatile boolean finishedByClientClose = false;
         private long deadlineTimerId = -1;
         private long poolWaitTimerId = -1;

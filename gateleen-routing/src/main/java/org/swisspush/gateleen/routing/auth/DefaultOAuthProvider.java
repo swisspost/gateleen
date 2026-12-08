@@ -89,7 +89,8 @@ public class DefaultOAuthProvider implements OAuthProvider {
                 .setSite(oAuthConfiguration.site());
 
         OAuth2Auth oauth2 = OAuth2Auth.create(vertx, credentials);
-        Oauth2Credentials oauth2Credentials = new Oauth2Credentials();
+        // Since Vert.x 5 the flow is no longer taken from OAuth2Options, it must be set on the credentials
+        Oauth2Credentials oauth2Credentials = new Oauth2Credentials().setFlow(oAuthConfiguration.flowType());
 
         if (oAuthConfiguration.scopes() != null) {
             for (String scope : Objects.requireNonNull(oAuthConfiguration.scopes())) {
