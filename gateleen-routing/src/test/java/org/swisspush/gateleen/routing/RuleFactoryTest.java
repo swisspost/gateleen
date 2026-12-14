@@ -2,9 +2,11 @@ package org.swisspush.gateleen.routing;
 
 import io.vertx.core.MultiMap;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.http.HttpClientOptions;
 import io.vertx.core.net.ProxyType;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
+import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -38,6 +40,12 @@ public class RuleFactoryTest {
         properties = new HashMap<>();
         properties.put("gateleen.test.prop.valid", "http://someserver/");
         routingRulesSchema = ResourcesUtils.loadResource("gateleen_routing_schema_routing_rules", true);
+    }
+
+    @After
+    public void clearTlsProperties() {
+        System.clearProperty(Rule.TLS_VERIFY_HOST_PROPERTY);
+        System.clearProperty(Rule.TLS_TRUST_ALL_PROPERTY);
     }
 
     @Test
@@ -104,6 +112,37 @@ public class RuleFactoryTest {
         List<Rule> rules =  new RuleFactory(properties, routingRulesSchema).parseRules(Buffer.buffer(rule), Router.DEFAULT_ROUTER_MULTIPLIER);
         context.assertTrue(rules.size() == 1);
         context.assertEquals(28, rules.get(0).getKeepAliveTimeout());
+    }
+
+    @Test
+    public void testRuleTlsSettingsParsing(TestContext context) throws ValidationException {
+        String rule = "{"
+                + "  \"/tls/set\": {"
+                + "    \"url\": \"https://backend.example.com/tls\","
+                + "    \"verifyHost\": false,"
+                + "    \"trustAll\": true"
+                + "  },"
+                + "  \"/tls/unset\": {"
+                + "    \"url\": \"https://backend.example.com/tls\""
+                + "  }"
+                + "}";
+
+        List<Rule> rules = new RuleFactory(properties, routingRulesSchema).parseRules(Buffer.buffer(rule), Router.DEFAULT_ROUTER_MULTIPLIER);
+        context.assertEquals(Boolean.FALSE, rules.get(0).getVerifyHost());
+        context.assertEquals(Boolean.TRUE, rules.get(0).getTrustAll());
+        context.assertNull(rules.get(1).getVerifyHost());
+        context.assertNull(rules.get(1).getTrustAll());
+    }
+
+    @Test(expected = ValidationException.class)
+    public void testRuleTlsSettingsMustBeBoolean() throws ValidationException {
+        String rule = "{"
+                + "  \"/tls/invalid\": {"
+                + "    \"url\": \"https://backend.example.com/tls\","
+                + "    \"trustAll\": \"yes\""
+                + "  }"
+                + "}";
+        new RuleFactory(properties, routingRulesSchema).parseRules(Buffer.buffer(rule), Router.DEFAULT_ROUTER_MULTIPLIER);
     }
 
     @Test
@@ -882,5 +921,78 @@ public class RuleFactoryTest {
         context.assertEquals("foo", rules.get(0).getBasicAuthUsername());
         context.assertEquals("bar", rules.get(0).getBasicAuthPassword());
         context.assertNull(rules.get(0).getOAuthId());
+    }
+
+    @Test
+    public void testHttpsIsSecureByDefault() {
+        HttpClientOptions options = tlsRule("https").buildHttpClientOptions();
+        Assert.assertTrue(options.isSsl());
+        Assert.assertTrue(options.isVerifyHost());
+        Assert.assertFalse(options.isTrustAll());
+    }
+
+    @Test
+    public void testLegacyInsecureBehaviorCanBeEnabledGlobally() {
+        System.setProperty(Rule.TLS_VERIFY_HOST_PROPERTY, "false");
+        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "true");
+        HttpClientOptions options = tlsRule("https").buildHttpClientOptions();
+        Assert.assertTrue(options.isSsl());
+        Assert.assertFalse(options.isVerifyHost());
+        Assert.assertTrue(options.isTrustAll());
+    }
+
+    @Test
+    public void testGlobalTlsSwitchesAreIndependent() {
+        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "true");
+        HttpClientOptions options = tlsRule("https").buildHttpClientOptions();
+        Assert.assertTrue(options.isVerifyHost());
+        Assert.assertTrue(options.isTrustAll());
+    }
+
+    @Test
+    public void testRuleTlsSettingsOverrideSecureDefaults() {
+        Rule rule = tlsRule("https");
+        rule.setVerifyHost(false);
+        rule.setTrustAll(true);
+        HttpClientOptions options = rule.buildHttpClientOptions();
+        Assert.assertFalse(options.isVerifyHost());
+        Assert.assertTrue(options.isTrustAll());
+    }
+
+    @Test
+    public void testRuleTlsSettingsOverrideGlobalSwitches() {
+        System.setProperty(Rule.TLS_VERIFY_HOST_PROPERTY, "false");
+        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "true");
+        Rule rule = tlsRule("https");
+        rule.setVerifyHost(true);
+        rule.setTrustAll(false);
+        HttpClientOptions options = rule.buildHttpClientOptions();
+        Assert.assertTrue(options.isVerifyHost());
+        Assert.assertFalse(options.isTrustAll());
+    }
+
+    @Test
+    public void testUnsetRuleTlsSettingFallsBackToGlobalSwitchIndependently() {
+        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "true");
+        Rule rule = tlsRule("https");
+        rule.setVerifyHost(false);
+        HttpClientOptions options = rule.buildHttpClientOptions();
+        Assert.assertFalse(options.isVerifyHost());
+        Assert.assertTrue(options.isTrustAll());
+    }
+
+    @Test
+    public void testHttpIsNotAffectedByTlsSettings() {
+        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "true");
+        Assert.assertFalse(tlsRule("http").buildHttpClientOptions().isSsl());
+    }
+
+    private Rule tlsRule(String scheme) {
+        Rule rule = new Rule();
+        rule.setScheme(scheme);
+        rule.setHost("localhost");
+        rule.setPort(443);
+        rule.setPoolSize(5);
+        return rule;
     }
 }

@@ -97,6 +97,8 @@ public class RuleFactory {
 
             ruleObj.setMaxWaitQueueSize(rule.getInteger(Rule.MAX_WAIT_QUEUE_SIZE_PROPERTY_NAME, Rule.MAX_WAIT_QUEUE_SIZE_DEFAULT_VALUE));
             ruleObj.setKeepAlive(rule.getBoolean("keepAlive", true));
+            ruleObj.setVerifyHost(rule.getBoolean("verifyHost"));
+            ruleObj.setTrustAll(rule.getBoolean("trustAll"));
             ruleObj.setExpandOnBackend(rule.getBoolean("expandOnBackend", false));
             ruleObj.setDeltaOnBackend(rule.getBoolean("deltaOnBackend", false));
             ruleObj.setStorageExpand(rule.getBoolean("storageExpand", false));
