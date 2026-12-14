@@ -162,6 +162,11 @@ public final class ExpansionDeltaUtil {
         return exception -> {
             log.trace("end response with content");
             HttpServerResponse rsp = request.response();
+            if (rsp.ended() || rsp.headWritten()) {
+                // e.g. already answered by the failed send future, which Vert.x 5 completes before this handler
+                log.debug("Response already started, ignoring request exception: {}", exception.getMessage());
+                return;
+            }
             if (exception instanceof TimeoutException) {
                 error("Timeout", request, uri, caller);
                 rsp.setStatusCode(StatusCode.TIMEOUT.getStatusCode());

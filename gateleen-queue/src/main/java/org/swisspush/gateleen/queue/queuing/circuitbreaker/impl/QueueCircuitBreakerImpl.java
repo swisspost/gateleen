@@ -103,7 +103,7 @@ public class QueueCircuitBreakerImpl implements QueueCircuitBreaker, RuleChanges
                 .setMaxHeaderSize(DEFAULT_MAX_HEADER_SIZE)
                 .setMaxInitialLineLength(DEFAULT_MAX_INITIAL_LINE_LENGTH);
 
-        vertx.createHttpServer(options).requestHandler(queueCircuitBreakerHttpRequestHandler).listen(requestHandlerPort, event -> {
+        vertx.createHttpServer(options).requestHandler(queueCircuitBreakerHttpRequestHandler).listen(requestHandlerPort).onComplete(event -> {
             if (event.succeeded()) {
                 log.info("Successfully listening to port {}", requestHandlerPort);
             } else {
@@ -376,8 +376,8 @@ public class QueueCircuitBreakerImpl implements QueueCircuitBreaker, RuleChanges
                     promise.fail(event.cause());
                     return;
                 }
-                vertx.eventBus().request(redisquesAddress, buildPutLockOperation(queueName, "queue_circuit_breaker"),
-                        (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+                vertx.eventBus().<JsonObject>request(redisquesAddress, buildPutLockOperation(queueName, "queue_circuit_breaker"))
+                        .onComplete(reply -> {
                             if (reply.failed()) {
                                 promise.fail(reply.cause());
                                 return;
@@ -474,7 +474,7 @@ public class QueueCircuitBreakerImpl implements QueueCircuitBreaker, RuleChanges
     public Future<String> unlockQueue(String queueName) {
         log.info("About to unlock queue '{}'", queueName);
         Promise<String> promise = Promise.promise();
-        vertx.eventBus().request(redisquesAddress, buildDeleteLockOperation(queueName), (Handler<AsyncResult<Message<JsonObject>>>) reply -> {
+        vertx.eventBus().<JsonObject>request(redisquesAddress, buildDeleteLockOperation(queueName)).onComplete(reply -> {
             if (reply.failed()) {
                 logQueueUnlockError(queueName, reply.cause().getMessage());
                 promise.fail(queueName);

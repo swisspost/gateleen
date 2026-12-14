@@ -1,9 +1,7 @@
 package org.swisspush.gateleen.logging;
 
-import io.vertx.core.AsyncResult;
 import io.vertx.core.Future;
 import io.vertx.core.Handler;
-import io.vertx.core.Promise;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.streams.WriteStream;
 
@@ -37,17 +35,12 @@ public class LoggingWriteStream implements WriteStream<Buffer> {
 
     @Override
     public Future<Void> write(Buffer data) {
-        Promise<Void> p = Promise.promise();
-        write(data, event -> {
-            if( event.failed() ) p.fail(event.cause());
-            else p.complete();
-        });
-        return p.future();
+        Future<Void> future = wrappedWriteStream.write(data);
+        logPayload(data);
+        return future;
     }
 
-    @Override
-    public void write(Buffer data, Handler<AsyncResult<Void>> handler) {
-        wrappedWriteStream.write(data, handler);
+    private void logPayload(Buffer data) {
         if (isRequest) {
             loggingHandler.appendRequestPayload(data);
         } else {
@@ -56,8 +49,14 @@ public class LoggingWriteStream implements WriteStream<Buffer> {
     }
 
     @Override
-    public void end(Handler<AsyncResult<Void>> handler) {
-        wrappedWriteStream.end();
+    public Future<Void> end() {
+        return wrappedWriteStream.end();
+    }
+
+    @Override
+    public Future<Void> end(Buffer data) {
+        logPayload(data);
+        return wrappedWriteStream.end(data);
     }
 
     @Override

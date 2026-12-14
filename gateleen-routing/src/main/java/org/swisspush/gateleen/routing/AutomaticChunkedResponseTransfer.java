@@ -1,8 +1,6 @@
 package org.swisspush.gateleen.routing;
 
-import io.vertx.core.AsyncResult;
 import io.vertx.core.Future;
-import io.vertx.core.Handler;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpServerResponse;
 
@@ -53,25 +51,8 @@ final class AutomaticChunkedResponseTransfer extends AbstractChunkedTransfer<Htt
     }
 
     @Override
-    public void write(Buffer data, Handler<AsyncResult<Void>> handler) {
-        prepareForPayload(data);
-        delegate.write(data).onComplete(ar -> {
-            if (ar.failed()) {
-                publishError(ar.cause(), handler);
-            } else if (handler != null) {
-                handler.handle(ar);
-            }
-        });
-    }
-
-    @Override
     public Future<Void> end() {
         return delegate.end();
-    }
-
-    @Override
-    public void end(Handler<AsyncResult<Void>> handler) {
-        delegate.end(handler);
     }
 
     @Override
@@ -80,15 +61,4 @@ final class AutomaticChunkedResponseTransfer extends AbstractChunkedTransfer<Htt
         return delegate.end(data);
     }
 
-    @Override
-    public void end(Buffer data, Handler<AsyncResult<Void>> handler) {
-        prepareForPayload(data);
-        delegate.end(data).onComplete(ar -> {
-            if (ar.failed()) {
-                publishError(ar.cause(), handler);
-            } else if (handler != null) {
-                handler.handle(ar);
-            }
-        });
-    }
 }

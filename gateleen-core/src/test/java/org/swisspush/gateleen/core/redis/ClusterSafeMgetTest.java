@@ -64,7 +64,7 @@ public class ClusterSafeMgetTest {
         vertx = Vertx.vertx();
         realRedisAPI = RedisAPI.api(new RedisClient(
                 vertx, new NetClientOptions(), new PoolOptions(),
-                new RedisStandaloneConnectOptions(), TracingPolicy.IGNORE));
+                () -> Future.succeededFuture(new RedisStandaloneConnectOptions()), TracingPolicy.IGNORE));
     }
 
     @AfterClass

@@ -7,7 +7,6 @@ import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.EventBus;
 import io.vertx.core.http.HttpServerResponse;
 
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.ext.web.RoutingContext;
 import org.slf4j.Logger;
 import org.swisspush.gateleen.core.http.HeaderFunctions;
@@ -76,7 +75,7 @@ public class NullForwarder extends AbstractForwarder {
         }
         final LoggingHandler loggingHandler = new LoggingHandler(loggingResourceManager, logAppenderRepository, ctx.request(), eventBus);
         log.debug("Not forwarding request: {} with rule {}", ctx.request().uri(), rule.getRuleIdentifier());
-        final HeadersMultiMap requestHeaders = new HeadersMultiMap();
+        final MultiMap requestHeaders = MultiMap.caseInsensitiveMultiMap();
         requestHeaders.addAll(ctx.request().headers());
 
         // probably useless, as the request is discarded anyway
@@ -106,7 +105,7 @@ public class NullForwarder extends AbstractForwarder {
         final Handler<Void> completionHandler = event -> {
             MultiMap responseHeaders = ctx.response().headers();
             loggingHandler.log(ctx.request().uri(), ctx.request().method(), statusCode, statusMessage, requestHeaders,
-                    responseHeaders != null ? responseHeaders : new HeadersMultiMap());
+                    responseHeaders != null ? responseHeaders : MultiMap.caseInsensitiveMultiMap());
             ctx.response().end();
         };
 

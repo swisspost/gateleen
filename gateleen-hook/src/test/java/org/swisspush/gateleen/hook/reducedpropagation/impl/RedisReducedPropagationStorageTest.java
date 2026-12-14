@@ -53,7 +53,8 @@ public class RedisReducedPropagationStorageTest {
     public static void setupStorage() {
         vertx = Vertx.vertx();
 
-        RedisAPI redisAPI = RedisAPI.api(new RedisClient(vertx, new NetClientOptions(), new PoolOptions(), new RedisStandaloneConnectOptions(), TracingPolicy.IGNORE));
+        RedisAPI redisAPI = RedisAPI.api(new RedisClient(vertx, new NetClientOptions(), new PoolOptions(),
+                () -> Future.succeededFuture(new RedisStandaloneConnectOptions()), TracingPolicy.IGNORE));
         storage = new RedisReducedPropagationStorage(() -> Future.succeededFuture(redisAPI), exceptionFactory);
     }
 

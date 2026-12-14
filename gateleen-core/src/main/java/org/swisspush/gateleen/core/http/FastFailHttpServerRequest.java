@@ -2,13 +2,11 @@ package org.swisspush.gateleen.core.http;
 
 import io.netty.handler.codec.DecoderResult;
 import io.vertx.codegen.annotations.Nullable;
-import io.vertx.core.Context;
 import io.vertx.core.Future;
 import io.vertx.core.Handler;
 import io.vertx.core.MultiMap;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.*;
-import io.vertx.core.http.impl.HttpServerRequestInternal;
 import io.vertx.core.net.HostAndPort;
 import io.vertx.core.net.NetSocket;
 import io.vertx.core.net.SocketAddress;
@@ -28,7 +26,7 @@ import java.util.Set;
  * methods you need to mock.
  *
  */
-public abstract class FastFailHttpServerRequest extends HttpServerRequestInternal {
+public abstract class FastFailHttpServerRequest implements HttpServerRequest {
 
     String msg = "Mock: Override this method to mock your expected behaviour.";
 
@@ -99,6 +97,14 @@ public abstract class FastFailHttpServerRequest extends HttpServerRequestInterna
 
     public @Nullable String host() {
         throw new UnsupportedOperationException( msg );
+    }
+
+    public HttpServerRequest setParamsCharset(String charset) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    public String getParamsCharset() {
+        throw new UnsupportedOperationException(msg);
     }
 
     public long bytesRead() {
@@ -242,13 +248,4 @@ public abstract class FastFailHttpServerRequest extends HttpServerRequestInterna
         throw new UnsupportedOperationException( msg );
     }
 
-    @Override
-    public Context context() {
-        throw new UnsupportedOperationException( msg );
-    }
-
-    @Override
-    public Object metric() {
-        throw new UnsupportedOperationException( msg );
-    }
 }

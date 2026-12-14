@@ -1,5 +1,7 @@
 package org.swisspush.gateleen.kafka;
 
+import io.vertx.core.Future;
+import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import io.vertx.core.Context;
 import io.vertx.ext.unit.Async;
@@ -162,6 +164,33 @@ public class KafkaProducerRepositoryTest {
                         async.complete();
                     });
                 });
+    }
+
+    @Test
+    public void closeAllWaitsForAllProducersWhenOneFailsToClose(TestContext context) {
+        KafkaProducer<String, String> failingProducer = org.mockito.Mockito.mock(KafkaProducer.class);
+        KafkaProducer<String, String> slowProducer = org.mockito.Mockito.mock(KafkaProducer.class);
+        Promise<Void> slowClose = Promise.promise();
+        org.mockito.Mockito.when(failingProducer.close()).thenReturn(Future.failedFuture("close failed"));
+        org.mockito.Mockito.when(slowProducer.close()).thenReturn(slowClose.future());
+        KafkaProducerRepository mockRepository = new KafkaProducerRepository(vertx,
+                (ignored, configuration) -> configuration == configs ? failingProducer : slowProducer);
+        Async async = context.async();
+
+        mockRepository.addKafkaProducer(new KafkaConfiguration(patternFrom("my.topic.*"), configs))
+                .compose(ignored -> mockRepository.addKafkaProducer(new KafkaConfiguration(patternFrom("my.other.topic.*"), configs_2)))
+                .onComplete(context.asyncAssertSuccess(ignored -> {
+                    Future<Void> closeAll = mockRepository.closeAll().future();
+                    context.assertFalse(closeAll.isComplete(), "closeAll must wait for the still closing producer");
+                    context.assertTrue(mockRepository.findMatchingKafkaProducer("my.other.topic.zz").isPresent());
+
+                    slowClose.complete();
+                    closeAll.onComplete(context.asyncAssertSuccess(v -> {
+                        context.assertFalse(mockRepository.findMatchingKafkaProducer("my.topic.zz").isPresent());
+                        context.assertFalse(mockRepository.findMatchingKafkaProducer("my.other.topic.zz").isPresent());
+                        async.complete();
+                    }));
+                }));
     }
 
     @Test

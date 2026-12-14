@@ -1,7 +1,7 @@
 package org.swisspush.gateleen.queue.queuing.splitter.executors;
 
 import io.vertx.core.http.HttpServerRequest;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
+import io.vertx.core.MultiMap;
 import org.junit.Test;
 import org.swisspush.gateleen.queue.queuing.splitter.QueueSplitterConfiguration;
 
@@ -61,7 +61,7 @@ public class QueueSplitExecutorFromRequestTest {
                 null
         ));
         HttpServerRequest request = mock(HttpServerRequest.class);
-        when(request.headers()).thenReturn(new HeadersMultiMap().add("x-rp-deviceid", "A1B2C3D4E5F6"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("x-rp-deviceid", "A1B2C3D4E5F6"));
 
         // Then
         assertEquals("queue-1-A1B2C3D4E5F6", executor.executeSplit("queue-1", request));
@@ -79,7 +79,7 @@ public class QueueSplitExecutorFromRequestTest {
                 null
         ));
         HttpServerRequest request = mock(HttpServerRequest.class);
-        when(request.headers()).thenReturn(new HeadersMultiMap().add("X-RP-DEVICEID", "A1B2C3D4E5F6"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("X-RP-DEVICEID", "A1B2C3D4E5F6"));
 
         // Then
         assertEquals("queue-1-A1B2C3D4E5F6", executor.executeSplit("queue-1", request));
@@ -97,7 +97,7 @@ public class QueueSplitExecutorFromRequestTest {
                 null
         ));
         HttpServerRequest request = mock(HttpServerRequest.class);
-        when(request.headers()).thenReturn(new HeadersMultiMap());
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
 
         // Then
         assertEquals("queue-1", executor.executeSplit("queue-1", request));
@@ -115,7 +115,7 @@ public class QueueSplitExecutorFromRequestTest {
                 Pattern.compile("/path1/(.+)/path3/(.+)")
         ));
         HttpServerRequest request = mock(HttpServerRequest.class);
-        when(request.headers()).thenReturn(new HeadersMultiMap());
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         when(request.uri()).thenReturn("/path1/path2/path3/path4");
 
         // Then
@@ -133,7 +133,7 @@ public class QueueSplitExecutorFromRequestTest {
                 Pattern.compile("/path1/(.+)/path3/(.+)")
         ));
         HttpServerRequest request = mock(HttpServerRequest.class);
-        when(request.headers()).thenReturn(new HeadersMultiMap().add("x-rp-deviceid", "A1B2C3D4E5F6"));
+        when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap().add("x-rp-deviceid", "A1B2C3D4E5F6"));
         when(request.uri()).thenReturn("/path1/path2/path3/path4");
 
         // Then

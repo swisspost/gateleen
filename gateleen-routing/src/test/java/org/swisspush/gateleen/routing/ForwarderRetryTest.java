@@ -7,6 +7,7 @@ import io.vertx.core.AsyncResult;
 import io.vertx.core.Future;
 import io.vertx.core.Handler;
 import io.vertx.core.MultiMap;
+import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpClient;
@@ -16,7 +17,6 @@ import io.vertx.core.http.HttpConnection;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServer;
 import io.vertx.core.http.HttpServerResponse;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.unit.Async;
 import io.vertx.ext.unit.TestContext;
@@ -136,7 +136,7 @@ public class ForwarderRetryTest {
         } else {
             System.setProperty(ForwarderRetryPolicy.RETRY_EXCLUDE_PATTERN_PROPERTY, previousExcludePropertyValue);
         }
-        vertx.close(ctx.asyncAssertSuccess());
+        vertx.close().onComplete(ctx.asyncAssertSuccess());
     }
 
     // -------------------------------------------------------------------------
@@ -677,7 +677,7 @@ public class ForwarderRetryTest {
                 });
             });
         });
-        backend.listen(0, ctx.asyncAssertSuccess(server -> {
+        backend.listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -708,7 +708,7 @@ public class ForwarderRetryTest {
                         req.response().setStatusCode(attempt == 1 ? 503 : 200).end("response-" + attempt));
             });
         });
-        backend.listen(0, ctx.asyncAssertSuccess(server -> {
+        backend.listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -780,7 +780,7 @@ public class ForwarderRetryTest {
                 vertx.setTimer(560, ignored -> req.response().end().onComplete(result -> drained.complete()));
             });
         });
-        backend.listen(0, ctx.asyncAssertSuccess(server -> {
+        backend.listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -993,7 +993,7 @@ public class ForwarderRetryTest {
                 req.response().setStatusCode(503).end("attempt-" + received.size());
             });
         });
-        backend.listen(0, ctx.asyncAssertSuccess(server -> {
+        backend.listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -1150,7 +1150,7 @@ public class ForwarderRetryTest {
         });
         Async ready = ctx.async();
         int[] port = new int[1];
-        vertx.createHttpServer().requestHandler(router).listen(0, ctx.asyncAssertSuccess(server -> {
+        vertx.createHttpServer().requestHandler(router).listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -1193,7 +1193,7 @@ public class ForwarderRetryTest {
                 });
             });
         });
-        backend.listen(0, ctx.asyncAssertSuccess(server -> {
+        backend.listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -1251,7 +1251,7 @@ public class ForwarderRetryTest {
                         .putHeader("x-backend-attempt", Integer.toString(attempt)).end("response-" + attempt);
             });
         });
-        backend.listen(0, ctx.asyncAssertSuccess(server -> {
+        backend.listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -1288,7 +1288,7 @@ public class ForwarderRetryTest {
                 // Subsequent attempts stay silent until the remaining timeout expires.
             });
         });
-        backend.listen(0, ctx.asyncAssertSuccess(server -> {
+        backend.listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -1318,7 +1318,7 @@ public class ForwarderRetryTest {
                 req.response().setStatusCode(StatusCode.OK.getStatusCode()).end("ok");
             }
         });
-        backend.listen(0, ctx.asyncAssertSuccess(server -> {
+        backend.listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -1349,7 +1349,7 @@ public class ForwarderRetryTest {
      * @return the status code captured on the downstream response.
      */
     private int forwardAndAwaitStatus(TestContext ctx, int backendPort, HttpMethod method, Buffer bodyData) {
-        return forwardAndAwaitResponse(ctx, backendPort, method, bodyData, new HeadersMultiMap()).status.get();
+        return forwardAndAwaitResponse(ctx, backendPort, method, bodyData, MultiMap.caseInsensitiveMultiMap()).status.get();
     }
 
     /**
@@ -1500,7 +1500,7 @@ public class ForwarderRetryTest {
      * @return mocked routing context
      */
     private RoutingContext buildRoutingContext(HttpMethod method, HttpServerResponse response) {
-        return buildRoutingContext(method, response, new HeadersMultiMap());
+        return buildRoutingContext(method, response, MultiMap.caseInsensitiveMultiMap());
     }
 
     /**
@@ -1526,6 +1526,22 @@ public class ForwarderRetryTest {
      * @return mocked routing context
      */
     private RoutingContext buildRoutingContext(HttpMethod method, HttpServerResponse response, MultiMap headers, String uri) {
+        return buildRoutingContext(method, response, headers, uri, null);
+    }
+
+    /**
+     * Like {@link #buildRoutingContext(HttpMethod, HttpServerResponse, MultiMap, String)}, but the fake
+     * request exposes the given (possibly mocked) connection.
+     *
+     * @param method HTTP method exposed by the fake request
+     * @param response response returned by the fake request
+     * @param headers headers exposed by the fake request
+     * @param uri request URI and path exposed by the fake request
+     * @param connection connection exposed by the fake request, or {@code null} for none
+     * @return mocked routing context
+     */
+    private RoutingContext buildRoutingContext(HttpMethod method, HttpServerResponse response, MultiMap headers, String uri,
+                                               HttpConnection connection) {
         DummyHttpServerRequest fakeRequest = new DummyHttpServerRequest() {
             @Override public HttpMethod method() { return method; }
             @Override public String uri() { return uri; }
@@ -1535,7 +1551,7 @@ public class ForwarderRetryTest {
             @Override public boolean isEnded() { return true; }
             @Override public DummyHttpServerRequest pause() { return this; }
             @Override public DummyHttpServerRequest resume() { return this; }
-            @Override public HttpConnection connection() { return null; }
+            @Override public HttpConnection connection() { return connection; }
             @Override public DummyHttpServerRequest exceptionHandler(Handler<Throwable> handler) { return this; }
         };
 
@@ -1787,7 +1803,7 @@ public class ForwarderRetryTest {
             int attempt = hits.incrementAndGet();
             req.response().setStatusCode(attempt < 4 ? 503 : 200).end("ok");
         }));
-        backend.listen(0, ctx.asyncAssertSuccess(server -> {
+        backend.listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -1868,7 +1884,7 @@ public class ForwarderRetryTest {
             req.response().setStatusCode(503).putHeader("content-length", "100")
                     .write("partial").onComplete(ctx.asyncAssertSuccess(ignored -> req.connection().close()));
         }));
-        backend.listen(0, ctx.asyncAssertSuccess(server -> {
+        backend.listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -2182,7 +2198,7 @@ public class ForwarderRetryTest {
         int[] port = new int[1];
         vertx.createNetServer().connectHandler(socket -> socket.handler(request -> socket.write(Buffer.buffer(
                 "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\nConnection: close\r\n\r\n"
-                        + "5\r\nhello\r\n0\r\n\r\n")))).listen(0, ctx.asyncAssertSuccess(server -> {
+                        + "5\r\nhello\r\n0\r\n\r\n")))).listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -2437,9 +2453,19 @@ public class ForwarderRetryTest {
         Buffer received = Buffer.buffer();
         AtomicInteger ends = new AtomicInteger();
         AtomicInteger status = new AtomicInteger();
-        self.request(HttpMethod.GET, 0, "localhost", REQUEST_URI, ar -> {
+        self.request(HttpMethod.GET, 0, "localhost", REQUEST_URI).onComplete(ar -> {
+            if (ar.failed()) {
+                ctx.fail(ar.cause());
+                aborted.complete();
+                return;
+            }
             HttpClientRequest req = ar.result();
-            req.response(rar -> {
+            req.response().onComplete(rar -> {
+                if (rar.failed()) {
+                    ctx.fail(rar.cause());
+                    aborted.complete();
+                    return;
+                }
                 HttpClientResponse r = rar.result();
                 status.set(r.statusCode());
                 r.handler(received::appendBuffer);
@@ -2521,7 +2547,7 @@ public class ForwarderRetryTest {
             received.set(req.getHeader("x-route-retry-502"));
             req.response().end("ok");
         });
-        backend.listen(0, ctx.asyncAssertSuccess(server -> {
+        backend.listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -2620,25 +2646,20 @@ public class ForwarderRetryTest {
         HttpClientRequest failedRequest = mock(HttpClientRequest.class, RETURNS_SELF);
         when(failedRequest.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
         AtomicReference<Handler<Throwable>> exceptionHandler = new AtomicReference<>();
-        AtomicReference<Handler<AsyncResult<HttpClientResponse>>> responseHandler = new AtomicReference<>();
+        Promise<HttpClientResponse> responsePromise = Promise.promise();
+        when(failedRequest.response()).thenReturn(responsePromise.future());
         doAnswer(invocation -> {
             exceptionHandler.set(invocation.getArgument(0));
             return failedRequest;
         }).when(failedRequest).exceptionHandler(any());
-        doAnswer(invocation -> {
-            responseHandler.set(invocation.getArgument(0));
-            return failedRequest;
-        }).when(failedRequest).response(any());
         AtomicInteger acquisitions = new AtomicInteger();
         doAnswer(invocation -> {
-            Handler<AsyncResult<HttpClientRequest>> acquired = invocation.getArgument(4);
             if (acquisitions.incrementAndGet() == 1) {
-                vertx.runOnContext(ignored -> acquired.handle(Future.succeededFuture(failedRequest)));
+                return Future.succeededFuture(failedRequest);
             } else {
-                actualClient.request(HttpMethod.GET, port, "localhost", REQUEST_URI, acquired);
+                return actualClient.request(HttpMethod.GET, port, "localhost", REQUEST_URI);
             }
-            return client;
-        }).when(client).request(any(HttpMethod.class), anyInt(), anyString(), anyString(), any());
+        }).when(client).request(any(HttpMethod.class), anyInt(), anyString(), anyString());
         doAnswer(invocation -> {
             ctx.assertEquals(Buffer.buffer("payload"), invocation.getArgument(0));
             IllegalStateException failure = new IllegalStateException("Connection failed while writing buffered body");
@@ -2647,9 +2668,9 @@ public class ForwarderRetryTest {
             vertx.runOnContext(ignored -> {
                 if (exceptionFirst) {
                     exceptionHandler.get().handle(failure);
-                    responseHandler.get().handle(Future.failedFuture(failure));
+                    responsePromise.tryFail(failure);
                 } else {
-                    responseHandler.get().handle(Future.failedFuture(failure));
+                    responsePromise.tryFail(failure);
                     exceptionHandler.get().handle(failure);
                 }
             });
@@ -2836,7 +2857,7 @@ public class ForwarderRetryTest {
                 req.bodyHandler(body -> req.response().setStatusCode(503).end("response-" + attempt));
             }
         });
-        backend.listen(0, ctx.asyncAssertSuccess(server -> {
+        backend.listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));
@@ -3235,9 +3256,9 @@ public class ForwarderRetryTest {
     private int unusedPort(TestContext ctx) {
         Async closed = ctx.async();
         int[] port = new int[1];
-        vertx.createHttpServer().requestHandler(req -> req.response().end()).listen(0, ctx.asyncAssertSuccess(server -> {
+        vertx.createHttpServer().requestHandler(req -> req.response().end()).listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
-            server.close(ctx.asyncAssertSuccess(v -> closed.complete()));
+            server.close().onComplete(ctx.asyncAssertSuccess(v -> closed.complete()));
         }));
         closed.awaitSuccess(AWAIT_MS);
         return port[0];
@@ -3337,6 +3358,105 @@ public class ForwarderRetryTest {
         settled.awaitSuccess(AWAIT_MS);
         ctx.assertEquals(1, afterCalls.get());
         ctx.assertEquals(1, hits.get());
+    }
+
+    /**
+     * Regression for the Vert.x 5 pipe: a write of the streamed 200 to the client fails (a failed
+     * write future, not a TCP disconnect) while the backend still completes the response. The
+     * failed pipe drops its upstream handlers; asserts the downstream response is reset instead of
+     * ended, the response is logged once and the after handler is called once, as for a client
+     * disconnect. Like an HTTP/1 server response, resetting closes the connection, so the connection
+     * close handler runs after the write failure handling and must not undo it.
+     */
+    @Test
+    public void testFailedDownstreamWriteStillFinalizesSuccessfulResponse(TestContext ctx) {
+        assertFailedDownstreamWriteFinalizesSuccessfulResponse(ctx, false);
+    }
+
+    /**
+     * Like {@link #testFailedDownstreamWriteStillFinalizesSuccessfulResponse}, but for a 'local'
+     * rule, whose upstream response is the in-process response of the self client (which has no
+     * {@code end()} future).
+     */
+    @Test
+    public void testFailedDownstreamWriteStillFinalizesSuccessfulLocalResponse(TestContext ctx) {
+        assertFailedDownstreamWriteFinalizesSuccessfulResponse(ctx, true);
+    }
+
+    /**
+     * Streams a 200 from a progressive backend to a client whose second write fails and whose
+     * connection close handler runs after the reset; asserts the request is finalized like a client
+     * disconnect (reset, logged once, after handler called once).
+     *
+     * @param ctx   Vert.x unit context
+     * @param local {@code true} to forward through a 'local' rule (self client) to the backend rule
+     */
+    private void assertFailedDownstreamWriteFinalizesSuccessfulResponse(TestContext ctx, boolean local) {
+        AtomicInteger hits = new AtomicInteger();
+        int port = startProgressiveBackend(ctx, hits, 200, null);
+        AtomicInteger afterCalls = new AtomicInteger();
+        AtomicInteger writes = new AtomicInteger();
+        AtomicInteger resets = new AtomicInteger();
+        AtomicReference<Handler<Void>> closeHandler = new AtomicReference<>();
+        HttpConnection connection = mock(HttpConnection.class);
+        when(connection.closeHandler(any())).thenAnswer(invocation -> {
+            closeHandler.set(invocation.getArgument(0));
+            return connection;
+        });
+        Async afterCalled = ctx.async();
+        Async ended = ctx.async();
+        CapturingResponse response = new CapturingResponse(ended) {
+            @Override
+            public Future<Void> write(Buffer data) {
+                return writes.incrementAndGet() == 1 ? super.write(data)
+                        : Future.failedFuture("simulated downstream write failure");
+            }
+
+            @Override
+            public Future<Void> reset() {
+                return reset(0L);
+            }
+
+            @Override
+            public Future<Void> reset(long code) {
+                resets.incrementAndGet();
+                Handler<Void> handler = closeHandler.get();
+                if (handler != null) {
+                    vertx.runOnContext(v -> handler.handle(null));
+                }
+                return Future.succeededFuture();
+            }
+        };
+
+        int requestLogs = countRequestLogEvents(ctx, (manager, appenders) -> {
+            Rule rule = buildRule(port);
+            Forwarder forwarder;
+            if (local) {
+                Forwarder inner = buildForwarder(rule, vertx.createHttpClient(rule.buildHttpClientOptions()));
+                Rule outerRule = buildRule(1);
+                outerRule.setScheme("local");
+                forwarder = buildForwarder(outerRule, newSelfClient(inner), manager, appenders, null);
+            } else {
+                forwarder = buildForwarder(rule, vertx.createHttpClient(rule.buildHttpClientOptions()),
+                        manager, appenders, null);
+            }
+            forwarder.handle(buildRoutingContext(HttpMethod.GET, response, MultiMap.caseInsensitiveMultiMap(),
+                    REQUEST_URI, connection), Buffer.buffer("payload"), ignored -> {
+                if (afterCalls.incrementAndGet() == 1) {
+                    afterCalled.complete();
+                }
+            });
+            afterCalled.awaitSuccess(AWAIT_MS);
+        });
+
+        ctx.assertNotNull(closeHandler.get(), "The forwarder must register a connection close handler");
+        ctx.assertEquals(1, requestLogs, "The received response must be logged exactly once");
+        ctx.assertEquals(1, afterCalls.get());
+        ctx.assertEquals(1, resets.get(), "The downstream response must be reset after the failed write");
+        ctx.assertEquals(0, response.endCalls.get(), "A partially written response must not be ended as complete");
+        ctx.assertEquals(2, writes.get(), "No more writes are expected after the failed one");
+        ctx.assertEquals(1, hits.get());
+        ended.complete();
     }
 
     // -------------------------------------------------------------------------
@@ -3578,7 +3698,7 @@ public class ForwarderRetryTest {
     private int listen(TestContext ctx, Handler<io.vertx.core.http.HttpServerRequest> handler) {
         Async ready = ctx.async();
         int[] port = new int[1];
-        vertx.createHttpServer().requestHandler(handler).listen(0, ctx.asyncAssertSuccess(server -> {
+        vertx.createHttpServer().requestHandler(handler).listen(0).onComplete(ctx.asyncAssertSuccess(server -> {
             port[0] = server.actualPort();
             ready.complete();
         }));

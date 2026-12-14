@@ -97,7 +97,7 @@ public class RedisCacheStorage implements CacheStorage {
     @Override
     public Future<Optional<Buffer>> cachedRequest(String cacheIdentifier) {
         Promise<Optional<Buffer>> promise = Promise.promise();
-        redisProvider.redis().onSuccess(redisAPI -> redisAPI.get(CACHE_PREFIX + cacheIdentifier, event -> {
+        redisProvider.redis().onSuccess(redisAPI -> redisAPI.get(CACHE_PREFIX + cacheIdentifier).onComplete(event -> {
             if (event.failed()) {
                 String message = "Failed to get cached request '" + cacheIdentifier + "'. Cause: " + logCause(event);
                 log.error(message);
@@ -130,7 +130,7 @@ public class RedisCacheStorage implements CacheStorage {
     @Override
     public Future<Long> cacheEntriesCount() {
         Promise<Long> promise = Promise.promise();
-        redisProvider.redis().onSuccess(redisAPI -> redisAPI.scard(CACHED_REQUESTS, reply -> {
+        redisProvider.redis().onSuccess(redisAPI -> redisAPI.scard(CACHED_REQUESTS).onComplete(reply -> {
             if (reply.failed()) {
                 String message = "Failed to get count of cached requests. Cause: " + logCause(reply);
                 log.error(message);
@@ -150,7 +150,7 @@ public class RedisCacheStorage implements CacheStorage {
     @Override
     public Future<Set<String>> cacheEntries() {
         Promise<Set<String>> promise = Promise.promise();
-        redisProvider.redis().onSuccess(redisAPI -> redisAPI.smembers(CACHED_REQUESTS, reply -> {
+        redisProvider.redis().onSuccess(redisAPI -> redisAPI.smembers(CACHED_REQUESTS).onComplete(reply -> {
             if (reply.failed()) {
                 String message = "Failed to get cached requests. Cause: " + logCause(reply);
                 log.error(message);

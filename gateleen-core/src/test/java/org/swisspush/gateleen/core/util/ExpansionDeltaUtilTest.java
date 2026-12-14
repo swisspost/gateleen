@@ -1,7 +1,6 @@
 package org.swisspush.gateleen.core.util;
 
 import io.vertx.core.MultiMap;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import org.junit.Test;
@@ -13,7 +12,7 @@ public class ExpansionDeltaUtilTest {
     @Test
     public void testMapToDelimetedString(TestContext context){
 
-        MultiMap input = new HeadersMultiMap()
+        MultiMap input = MultiMap.caseInsensitiveMultiMap()
                 .set("k1", "v1")
                 .set("k2", "v2")
                 .set("k3", "v3");

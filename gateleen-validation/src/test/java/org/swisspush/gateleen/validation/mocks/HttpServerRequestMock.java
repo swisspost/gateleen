@@ -1,7 +1,6 @@
 package org.swisspush.gateleen.validation.mocks;
 
 import io.vertx.codegen.annotations.Nullable;
-import io.vertx.core.Context;
 import io.vertx.core.Handler;
 import io.vertx.core.MultiMap;
 import io.vertx.core.buffer.Buffer;
@@ -228,13 +227,4 @@ public class HttpServerRequestMock extends FastFailHttpServerRequest {
         throw new UnsupportedOperationException();
     }
 
-    @Override
-    public Context context() {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public Object metric() {
-        throw new UnsupportedOperationException();
-    }
 }

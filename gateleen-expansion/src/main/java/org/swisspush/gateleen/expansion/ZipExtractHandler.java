@@ -88,7 +88,12 @@ public class ZipExtractHandler {
             selfRequest.idleTimeout(DEFAULT_TIMEOUT);
 
             // fire
-            selfRequest.send(event -> {
+            selfRequest.send().onComplete(event -> {
+                if (event.failed()) {
+                    log.warn("Failed send to {}: {}", zipUrl, event.cause());
+                    createResponse(req, StatusCode.INTERNAL_SERVER_ERROR.getStatusCode(), StatusCode.INTERNAL_SERVER_ERROR.getStatusMessage(), null, null);
+                    return;
+                }
                 HttpClientResponse response = event.result();
                 if (response.statusCode() == StatusCode.OK.getStatusCode()) {
                     extractResourceFromZip(req, zipUrl, insidePath, response);

@@ -95,7 +95,7 @@ public class Scheduler {
         log.info("Starting scheduler [ {} ]", cronExpression.getCronExpression());
 
         timer = vertx.setPeriodic(5000, timer -> redisProvider.redis()
-                .onSuccess(redisAPI -> redisAPI.get("schedulers:" + name, reply -> {
+                .onSuccess(redisAPI -> redisAPI.get("schedulers:" + name).onComplete(reply -> {
                     final String stringValue = reply.result() == null ? null : reply.result().toString();
 
                     /*
@@ -110,7 +110,7 @@ public class Scheduler {
                         if (log.isTraceEnabled()) {
                             log.trace("Setting next run time to " + SimpleDateFormat.getDateTimeInstance().format(new Date(nextRunTime)));
                         }
-                        redisAPI.getset("schedulers:" + name, "" + nextRunTime, event -> {
+                        redisAPI.getset("schedulers:" + name, "" + nextRunTime).onComplete(event -> {
                             String previousValue = event.result() == null ? null : event.result().toString();
                             if (stringValue != null && stringValue.equals(previousValue)) {
                                 // a run time was set and we were the first instance to update it
@@ -130,7 +130,7 @@ public class Scheduler {
         log.info("Stopping scheduler [ {} ] ", cronExpression.getCronExpression());
         vertx.cancelTimer(timer);
         String key = "schedulers:" + name;
-        redisProvider.redis().onSuccess(redisAPI -> redisAPI.del(Collections.singletonList(key), reply -> {
+        redisProvider.redis().onSuccess(redisAPI -> redisAPI.del(Collections.singletonList(key)).onComplete(reply -> {
             if (reply.failed()) {
                 log.error("Could not reset scheduler '" + key + "'");
             }
@@ -155,7 +155,7 @@ public class Scheduler {
 
             String queueName = "scheduler-" + name;
             JsonObject enqueOp = buildEnqueueOperation(queueName, request.toJsonObject().put(QueueClient.QUEUE_TIMESTAMP, System.currentTimeMillis()).encode());
-            vertx.eventBus().request(redisquesAddress, enqueOp, (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+            vertx.eventBus().<JsonObject>request(redisquesAddress, enqueOp).onComplete(event -> {
                 if (event.failed()) {
                     if (log.isWarnEnabled()) {
                         log.warn("Could not enqueue request '{}' '{}'", queueName, request.getUri(),

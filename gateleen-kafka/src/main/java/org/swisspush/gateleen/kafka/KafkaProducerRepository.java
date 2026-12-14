@@ -59,20 +59,18 @@ public class KafkaProducerRepository {
         List<Future<Void>> futures = new ArrayList<>();
 
         for (Map.Entry<Pattern, KafkaProducer<String, String>> entry : kafkaProducers.entrySet()) {
-            Promise<Void> entryFuture = Promise.promise();
-            futures.add(entryFuture.future());
-            entry.getValue().close(event -> {
+            Future<Void> closeFuture = entry.getValue().close().onComplete(event -> {
                 if (event.succeeded()) {
                     log.info("Successfully closed producer for topic '{}'", entry.getKey().pattern());
                 } else {
                     log.warn("Failed to close producer for topic '{}'", entry.getKey().pattern());
                 }
-                entryFuture.complete();
             });
+            futures.add(closeFuture);
         }
 
-        // wait for all producers to be closed
-        Future.all(futures).onComplete(event -> {
+        // wait for all producers to be closed, also when some of them failed to close
+        Future.join(futures).onComplete(event -> {
             kafkaProducers.clear();
             promise.complete();
         });

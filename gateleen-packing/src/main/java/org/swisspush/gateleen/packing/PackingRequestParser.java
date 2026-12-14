@@ -2,7 +2,6 @@ package org.swisspush.gateleen.packing;
 
 import io.vertx.core.MultiMap;
 import io.vertx.core.buffer.Buffer;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.swisspush.gateleen.core.http.HttpRequest;
@@ -84,7 +83,7 @@ public class PackingRequestParser {
     }
 
     private static MultiMap headersCopiedCleared(MultiMap originalHeaders, JsonObject httpRequestJsonObject) {
-        MultiMap headersCleared = new HeadersMultiMap();
+        MultiMap headersCleared = MultiMap.caseInsensitiveMultiMap();
         boolean copyHeaders = httpRequestJsonObject.getBoolean(COPY_ORIGINAL_HEADERS, false);
         if (copyHeaders) {
             headersCleared.addAll(originalHeaders);
@@ -96,7 +95,7 @@ public class PackingRequestParser {
     }
 
     public static MultiMap multiMapFromJsonArray(JsonArray jsonArray) {
-        MultiMap multiMap = new HeadersMultiMap();
+        MultiMap multiMap = MultiMap.caseInsensitiveMultiMap();
         if (jsonArray == null) {
             return multiMap;
         }

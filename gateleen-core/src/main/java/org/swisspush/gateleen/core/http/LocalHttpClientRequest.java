@@ -18,7 +18,6 @@ import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.http.HttpServerResponse;
 import io.vertx.core.http.HttpVersion;
 import io.vertx.core.http.StreamPriority;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.net.HostAndPort;
@@ -50,9 +49,9 @@ import static org.slf4j.LoggerFactory.getLogger;
  *
  * @author https://github.com/lbovet [Laurent Bovet]
  */
-public class LocalHttpClientRequest extends BufferBridge implements HttpClientRequest {
+public class LocalHttpClientRequest extends BufferBridge implements FastFailHttpClientRequest {
     private static final Logger log = getLogger(LocalHttpClientRequest.class);
-    private MultiMap headers = new HeadersMultiMap();
+    private MultiMap headers = MultiMap.caseInsensitiveMultiMap();
     private Charset paramsCharset = StandardCharsets.UTF_8;
     private MultiMap params;
     private HttpMethod method;
@@ -127,7 +126,7 @@ public class LocalHttpClientRequest extends BufferBridge implements HttpClientRe
                         .semicolonIsNormalChar(semicolonIsNormalChar)
                         .build(uri());
                 Map<String, List<String>> prms = queryStringDecoder.parameters();
-                params = new HeadersMultiMap();
+                params = MultiMap.caseInsensitiveMultiMap();
                 if (!prms.isEmpty()) {
                     for (Map.Entry<String, List<String>> entry : prms.entrySet()) {
                         params.add(entry.getKey(), entry.getValue());
@@ -336,78 +335,63 @@ public class LocalHttpClientRequest extends BufferBridge implements HttpClientRe
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public String normalisedPath() {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public String normalizedPath() {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public Cookie getCookie(String name) {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public RoutingContext addCookie(Cookie cookie) {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public Cookie removeCookie(String name) {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public @Nullable Cookie removeCookie(String s, boolean b) {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public int cookieCount() {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public Map<String, Cookie> cookieMap() {
             throw new UnsupportedOperationException();
         }
 
 
-        @Override
         public String getBodyAsString() {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public String getBodyAsString(String encoding) {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public @Nullable JsonObject getBodyAsJson(int i) {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public @Nullable JsonArray getBodyAsJsonArray(int i) {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public JsonObject getBodyAsJson() {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public JsonArray getBodyAsJsonArray() {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public Buffer getBody() {
             throw new UnsupportedOperationException();
         }
@@ -502,22 +486,18 @@ public class LocalHttpClientRequest extends BufferBridge implements HttpClientRe
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public void setBody(Buffer body) {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public void setSession(Session session) {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public void setUser(User user) {
             throw new UnsupportedOperationException();
         }
 
-        @Override
         public void clearUser() {
             throw new UnsupportedOperationException();
         }
@@ -656,22 +636,18 @@ public class LocalHttpClientRequest extends BufferBridge implements HttpClientRe
         throw new UnsupportedOperationException();
     }
 
-    @Override
     public HttpClientRequest setHost(String host) {
         return this;
     }
 
-    @Override
     public String getHost() {
         throw new UnsupportedOperationException();
     }
 
-    @Override
     public HttpClientRequest setPort(int port) {
         throw new UnsupportedOperationException();
     }
 
-    @Override
     public int getPort() {
         throw new UnsupportedOperationException();
     }
@@ -754,12 +730,10 @@ public class LocalHttpClientRequest extends BufferBridge implements HttpClientRe
         throw new UnsupportedOperationException();
     }
 
-    @Override
     public HttpClientRequest sendHead(Handler<AsyncResult<Void>> completionHandler) {
         throw new UnsupportedOperationException();
     }
 
-    @Override
     public void connect(Handler<AsyncResult<HttpClientResponse>> handler) {
         throw new UnsupportedOperationException();
     }
@@ -769,7 +743,6 @@ public class LocalHttpClientRequest extends BufferBridge implements HttpClientRe
         throw new UnsupportedOperationException();
     }
 
-    @Override
     public HttpClientRequest response(Handler<AsyncResult<HttpClientResponse>> handler) {
         ((LocalHttpServerResponse) serverResponse).setHttpClientResponseHandler(handler);
         return this;
@@ -777,8 +750,7 @@ public class LocalHttpClientRequest extends BufferBridge implements HttpClientRe
 
     @Override
     public Future<HttpClientResponse> response() {
-        HttpClientResponse response = ((LocalHttpServerResponse) serverResponse).clientResponse;
-        return Future.succeededFuture(response);
+        return ((LocalHttpServerResponse) serverResponse).clientResponseFuture();
     }
 
 
@@ -822,17 +794,14 @@ public class LocalHttpClientRequest extends BufferBridge implements HttpClientRe
         });
     }
 
-    @Override
     public void write(Buffer data, Handler<AsyncResult<Void>> handler) {
         throw new UnsupportedOperationException();
     }
 
-    @Override
     public void write(String chunk, Handler<AsyncResult<Void>> handler) {
         throw new UnsupportedOperationException();
     }
 
-    @Override
     public void write(String chunk, String enc, Handler<AsyncResult<Void>> handler) {
         throw new UnsupportedOperationException();
     }
@@ -901,22 +870,27 @@ public class LocalHttpClientRequest extends BufferBridge implements HttpClientRe
     }
 
     @Override
+    public HttpClientRequest idleTimeout(long timeoutMs) {
+        return this;
+    }
+
+    @Override
     public HttpClientRequest pushHandler(Handler<HttpClientRequest> handler) {
         return this;
     }
 
     @Override
-    public boolean reset() {
+    public Future<Void> reset() {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public boolean reset(long code) {
+    public Future<Void> reset(long code) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public boolean reset(long code, Throwable cause) {
+    public Future<Void> reset(long code, Throwable cause) {
         throw new UnsupportedOperationException();
     }
 
@@ -930,8 +904,8 @@ public class LocalHttpClientRequest extends BufferBridge implements HttpClientRe
     }
 
     @Override
-    public HttpClientRequest writeCustomFrame(int type, int flags, Buffer payload) {
-        return this;
+    public Future<Void> writeCustomFrame(int type, int flags, Buffer payload) {
+        return Future.succeededFuture();
     }
 
     @Override

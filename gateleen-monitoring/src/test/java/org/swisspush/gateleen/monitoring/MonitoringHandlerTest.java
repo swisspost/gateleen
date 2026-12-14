@@ -67,7 +67,7 @@ public class MonitoringHandlerTest {
     public void tearDown(TestContext testContext){
         // close vertx to stop any periodic timers (e.g. the queue size / buffered metrics flush timer) so
         // that they don't leak into and interfere with subsequent tests
-        vertx.close(testContext.asyncAssertSuccess());
+        vertx.close().onComplete(testContext.asyncAssertSuccess());
     }
 
     @Test
