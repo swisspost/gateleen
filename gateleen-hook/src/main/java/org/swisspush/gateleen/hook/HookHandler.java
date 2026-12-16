@@ -109,6 +109,7 @@ public class HookHandler implements LoggableResource {
     public static final String METHODS = "methods";
     public static final String HEADERS_FILTER = "headersFilter";
     public static final String DESTINATION = "destination";
+    private static final String STATIC = "static";
     public static final String FILTER = "filter";
     public static final String QUEUE_EXPIRE_AFTER = "queueExpireAfter";
     public static final String STATIC_HEADERS = "staticHeaders";
@@ -1091,18 +1092,6 @@ public class HookHandler implements LoggableResource {
             // eg. /server/hooks/v1/registrations/+my+storage+id+
             final String routeStorageUri = hookRootUri + HOOK_ROUTE_STORAGE_PATH + getStorageIdentifier(request.uri());
 
-            // Extract expireAfter from the registration header.
-            Integer expireAfter = ExpiryCheckHandler.getExpireAfter(request.headers());
-            if (expireAfter == null) {
-                expireAfter = DEFAULT_HOOK_STORAGE_EXPIRE_AFTER_TIME;
-            }
-
-            // Update the PUT header
-            ExpiryCheckHandler.setExpireAfter(request, expireAfter);
-
-            // calculate the expiration time for the listener / routes
-            DateTime expirationTime = ExpiryCheckHandler.getExpirationTime(expireAfter);
-
             /*
              * Create a new json object containing the request url
              * and the hook itself.
@@ -1120,9 +1109,18 @@ public class HookHandler implements LoggableResource {
                 return;
             }
 
+            // Static hooks never get the default expiration, only an explicitly set X-Expire-After header applies
+            final boolean isStatic = hook.getBoolean(STATIC, false);
+            Integer expireAfter = ExpiryCheckHandler.getExpireAfter(request.headers());
+            if (expireAfter == null) {
+                expireAfter = isStatic ? -1 : DEFAULT_HOOK_STORAGE_EXPIRE_AFTER_TIME;
+            }
+            ExpiryCheckHandler.setExpireAfter(request, expireAfter);
+            final String expirationTime = ExpiryCheckHandler.getExpirationTimeAsString(expireAfter).orElse(null);
+
             JsonObject storageObject = new JsonObject();
             storageObject.put(REQUESTURL, request.uri());
-            storageObject.put(EXPIRATION_TIME, ExpiryCheckHandler.printDateTime(expirationTime));
+            storageObject.put(EXPIRATION_TIME, expirationTime);
             storageObject.put(HOOK, hook);
             Buffer buffer = Buffer.buffer(storageObject.toString());
             hookStorage.put(routeStorageUri, request.headers(), buffer, status -> {
@@ -1220,8 +1218,8 @@ public class HookHandler implements LoggableResource {
             // eg. /server/hooks/v1/registrations/listeners/http+serviceName+hookId
             final String listenerStorageUri = hookRootUri + HOOK_LISTENER_STORAGE_PATH + getUniqueListenerId(request.uri());
 
-            final String expirationTime = extractExpTimeAndManipulatePassedRequestAndReturnExpTime(request)
-                    .orElse(null);
+            final String expirationTime = extractExpTimeAndManipulatePassedRequestAndReturnExpTime(
+                    request, hook.getBoolean(STATIC, false)).orElse(null);
             if (log.isDebugEnabled()) {
                 log.debug("Hook {} expirationTime is {}.", request.uri(), expirationTime);
             }
@@ -1671,11 +1669,6 @@ public class HookHandler implements LoggableResource {
         extractAndAddStaticHeadersToHook(jsonHook, hook);
         extractAndAddProxyOptionsToHook(jsonHook, hook);
 
-        /*
-         * Despite the fact, that every hook
-         * should have an expiration time,
-         * we check if the value is present.
-         */
         String expirationTimeExpression = storageObject.getString(EXPIRATION_TIME);
 
         if (expirationTimeExpression != null) {
@@ -1685,7 +1678,7 @@ public class HookHandler implements LoggableResource {
                 log.warn("Route {} has an invalid expiration time {} and will not be registered!", routedUrl, expirationTimeExpression);
                 return;
             }
-        } else {
+        } else if (!jsonHook.getBoolean(STATIC, false)) {
             log.warn("Route {} has no expiration time and will not be registered!", routedUrl);
             return;
         }
@@ -1891,9 +1884,11 @@ public class HookHandler implements LoggableResource {
      *                internally during call.
      * @return Expiration time or empty if infinite.
      */
-    private static Optional<String> extractExpTimeAndManipulatePassedRequestAndReturnExpTime(HttpServerRequest request) {
+    private static Optional<String> extractExpTimeAndManipulatePassedRequestAndReturnExpTime(HttpServerRequest request, boolean isStatic) {
+        // Static hooks never get the default expiration, only an explicitly set X-Expire-After header applies
+        final int defaultExpireAfter = isStatic ? -1 : DEFAULT_HOOK_STORAGE_EXPIRE_AFTER_TIME;
         final int expireAfter = ExpiryCheckHandler.getExpireAfterConcerningCaseOfCorruptHeaderAndInfinite(request.headers())
-                .orElse(DEFAULT_HOOK_STORAGE_EXPIRE_AFTER_TIME);
+                .orElse(defaultExpireAfter);
         final String expirationTime = ExpiryCheckHandler.getExpirationTimeAsString(expireAfter)
                 .orElse(null);
 

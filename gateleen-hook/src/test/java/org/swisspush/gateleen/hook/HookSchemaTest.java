@@ -32,6 +32,7 @@ public class HookSchemaTest {
                 "  'headers': [{'header':'x-y', 'value':'gugus', 'mode':'complete'}]," +
                 "  'headersFilter':'x-foo.*'," +
                 "  'destination':'/go/somewhere'," +
+                "  'static':true," +
                 "  'expireAfter':30," +
                 "  'queueExpireAfter':30," +
                 "  'type':'after'," +
@@ -46,6 +47,12 @@ public class HookSchemaTest {
         Set<ValidationMessage> valMsgs = schema.validate(json);
         dumpValidationMessages(valMsgs);
         Assert.assertEquals("No validation messages", 0, valMsgs.size());
+    }
+
+    @Test
+    public void staticMustBeBoolean() {
+        JsonNode json = parse("{'destination':'/go/somewhere','static':'true'}");
+        Assert.assertFalse(schema.validate(json).isEmpty());
     }
 
     @Test

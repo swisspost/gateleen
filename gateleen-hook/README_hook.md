@@ -12,6 +12,10 @@ During the instantiation of the [HookHandler](src/main/java/org/swisspush/gatele
 ## Schema validation
 Adding hooks requires a validation against a schema to be positive. Check the schema [gateleen_hooking_schema_hook](src/main/resources/gateleen_hooking_schema_hook) 
 
+Set `"static": true` in a route or listener registration to prevent the default expiration (an explicit `X-Expire-After` header is still honored). Static hooks are
+loaded from hook storage on restart and remain updateable and deletable through the normal API.
+They must still be registered; the flag does not create hooks from default configuration.
+
 ## Route - Hooks
 > <font color="orange"><b>Attention:</b> </font>A route directs all communication from a specific resource to another destination. Per resource may only exist one route a time.
 
@@ -25,6 +29,7 @@ Adding hooks requires a validation against a schema to be positive. Check the sc
 | destination        | yes | A valid URL (absolute) where the requests should be redirected to.                                                                                                                                                                                                                                                                                                                                        |
 | methods            | no  | An array of valid HTTP methods (PUT, GET, DELETE, ...) to define for which requests the redirection should be performed. As a default all requests will be redirected.                                                                                                                                                                                                                                    |
 | *expireAfter*      | no  | *DEPRECATED - Hooks don't manipulate or set the x-expire-after header any more. Use HeaderFunctions instead*                                                                                                                                                                                                                                                                                              |
+| static             | no  | Default: false. When true, the hook does not get the default expiration and never expires unless an `X-Expire-After` header is supplied. It can still be updated or deleted. |
 | staticHeaders      | no  | (*deprecated - use headers*) This property allows you to set static headers passed down to every request. The defined static headers will overwrite given ones!                                                                                                                                                                                                                                           |
 | headers            | no  | array of request header manipulations: set, remove, complete (set-if-absent) and override (set-if-present)                                                                                                                                                                                                                                                                                                |
 | headersFilter      | no  | A regular expression to define which requests headers must be present for the route to be used. Each request header entry is validated in the format `<KEY>: <VALUE>`, so you are able to filter for request header names and values.                                                                                                                                                                     |
@@ -37,7 +42,8 @@ Adding hooks requires a validation against a schema to be positive. Check the sc
 | timeout            | no  | This property defines the request timeout in seconds (Default 30 seconds) applied to requests established over the route                                                                                                                                                                                                                                                                                  |
 > <font color="orange"><b>Attention:</b> </font>A route has a default expiration time of **1 hour**. After this time the route will expire and be removed from the storage, as well as the HookHandler.<br />
 To update / refresh a route, simply perform another registration.<br />
-To change the expiration time of a route, just pass a _X-Expire-After_ header with the registration PUT request. 
+To change the expiration time of a route, just pass a _X-Expire-After_ header with the registration PUT request.<br />
+A route registered with `"static": true` does not get the default expiration and never expires, unless an _X-Expire-After_ header is passed. 
 
 
 
@@ -166,6 +172,7 @@ A request to `http://myserver:7012/gateleen/proxy/api/sub/path` will be forwarde
 | destination       | yes | A valid URL (relative) where the requests should be redirected to. |
 | methods           | no  | An array of HTTP methods (namely: GET, HEAD, PUT, POST, DELETE, OPTIONS and PATCH) to define for which requests the redirection should be performed. As a default all requests will be redirected. Requests with not whitelisted methods will not be redirected and get dropped instead. |
 | *expireAfter*     | no  | *DEPRECATED - Hooks don't manipulate or set the x-expire-after header any more. Use HeaderFunctions instead* |
+| static            | no  | Default: false. When true, the hook does not get the default expiration and never expires unless an `X-Expire-After` header is supplied. It can still be updated or deleted. |
 | queueExpireAfter  | no  | A copied and forwarded request to a listener is always putted into a queue. To ensure to have an expiration time for each request within the given listener queue, you can set a default value (in seconds) with this property. This way you can prevent a queue overflow. The property will only be used for requests, which doesn’t have a _x-queue-expire-after_ header. |
 | staticHeaders     | no  | (*deprecated - use headers*) This property allows you to set static headers passed down to every request. The defined static headers will overwrite given ones! |
 | headers           | no  | array of request header manipulations: set, remove, complete (set-if-absent) and override (set-if-present)|
@@ -177,7 +184,8 @@ A request to `http://myserver:7012/gateleen/proxy/api/sub/path` will be forwarde
                                                  
 > <font color="orange"><b>Attention:</b> </font>A listener has a default expiration time of **30 seconds**. After this time the listener will expire and be removed from the storage, as well as the HookHandler.<br />
 To update / refresh a listener, simply perform another registration.<br />
-To change the expiration time of a listener, just pass a _X-Expire-After_ header with the registration PUT request. 
+To change the expiration time of a listener, just pass a _X-Expire-After_ header with the registration PUT request.<br />
+A listener registered with `"static": true` does not get the default expiration and never expires, unless an _X-Expire-After_ header is passed. 
  
 #### Add a listener
 ```json
