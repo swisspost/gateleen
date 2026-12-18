@@ -292,6 +292,24 @@ Example:
 }
 ```
 
+## Storage routing timeout
+Rules forwarding to a storage (rules with the `storage` property) wait for the reply of the storage on the event bus.
+By default this wait is limited to 10 seconds. When the storage does not reply in time, the request is answered with a http status code _500_.
+The limit can be changed per rule with the `storageTimeout` property (in seconds). It has no effect on rules without `storage` (a warning is logged in this case)
+and is independent of the `timeout` property, which only applies to the connection to a backend.
+
+Example:
+
+```json
+{
+  "/gateleen/server/storage/(.*)": {
+    "path": "/gateleen/server/storage/$1",
+    "storage": "main",
+    "storageTimeout": 30
+  }
+}
+```
+
 ## Log routing rule changes
 To log the payload of changes to the routing rules, the [RequestLogger](../gateleen-core/src/main/java/org/swisspush/gateleen/core/logging/RequestLogger.java) can be used.
 

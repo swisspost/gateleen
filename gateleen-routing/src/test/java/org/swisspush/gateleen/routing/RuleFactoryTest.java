@@ -328,6 +328,26 @@ public class RuleFactoryTest {
     }
 
     @Test
+    public void testStorageTimeout(TestContext context) throws ValidationException {
+        String rulesJson = "{" +
+                " \"/gateleen/rule/1\": {" +
+                "  \"path\": \"/gateleen/rule/1\"," +
+                "  \"storageTimeout\": 25," +
+                "  \"storage\": \"main\"" +
+                " }," +
+                " \"/gateleen/rule/2\": {" +
+                "  \"path\": \"/gateleen/rule/2\"," +
+                "  \"storage\": \"main\"" +
+                " }" +
+                "}";
+
+        List<Rule> rules = new RuleFactory(properties, routingRulesSchema).parseRules(Buffer.buffer(rulesJson), Router.DEFAULT_ROUTER_MULTIPLIER);
+
+        context.assertEquals(25000, rules.get(0).getStorageTimeout());
+        context.assertEquals(10000, rules.get(1).getStorageTimeout(), "Default storage timeout must remain 10 seconds");
+    }
+
+    @Test
     public void testAdditionalPropertyNotAllowed() throws ValidationException {
         thrown.expect( ValidationException.class );
         thrown.expectMessage("Validation failed");
