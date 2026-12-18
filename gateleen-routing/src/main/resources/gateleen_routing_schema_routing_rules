@@ -61,6 +61,11 @@
 					"type": "integer",
 					"default": 30
 				},
+				"storageTimeout": {
+					"description": "The timeout in seconds to wait for the reply of the storage. Only has an effect for storage forwarding.",
+					"type": "integer",
+					"default": 10
+				},
 				"keepAliveTimeout": {
                     "description": "The keep alive timeout for HTTP/1.1 connections.",
                     "type": "integer",
