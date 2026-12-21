@@ -924,7 +924,17 @@ public class RuleFactoryTest {
     }
 
     @Test
-    public void testHttpsIsSecureByDefault() {
+    public void testHttpsKeepsLegacyBehaviorByDefault() {
+        HttpClientOptions options = tlsRule("https").buildHttpClientOptions();
+        Assert.assertTrue(options.isSsl());
+        Assert.assertFalse(options.isVerifyHost());
+        Assert.assertTrue(options.isTrustAll());
+    }
+
+    @Test
+    public void testSecureBehaviorCanBeEnabledGlobally() {
+        System.setProperty(Rule.TLS_VERIFY_HOST_PROPERTY, "true");
+        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "false");
         HttpClientOptions options = tlsRule("https").buildHttpClientOptions();
         Assert.assertTrue(options.isSsl());
         Assert.assertTrue(options.isVerifyHost());
@@ -932,37 +942,15 @@ public class RuleFactoryTest {
     }
 
     @Test
-    public void testLegacyInsecureBehaviorCanBeEnabledGlobally() {
-        System.setProperty(Rule.TLS_VERIFY_HOST_PROPERTY, "false");
-        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "true");
-        HttpClientOptions options = tlsRule("https").buildHttpClientOptions();
-        Assert.assertTrue(options.isSsl());
-        Assert.assertFalse(options.isVerifyHost());
-        Assert.assertTrue(options.isTrustAll());
-    }
-
-    @Test
     public void testGlobalTlsSwitchesAreIndependent() {
-        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "true");
+        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "false");
         HttpClientOptions options = tlsRule("https").buildHttpClientOptions();
-        Assert.assertTrue(options.isVerifyHost());
-        Assert.assertTrue(options.isTrustAll());
-    }
-
-    @Test
-    public void testRuleTlsSettingsOverrideSecureDefaults() {
-        Rule rule = tlsRule("https");
-        rule.setVerifyHost(false);
-        rule.setTrustAll(true);
-        HttpClientOptions options = rule.buildHttpClientOptions();
         Assert.assertFalse(options.isVerifyHost());
-        Assert.assertTrue(options.isTrustAll());
+        Assert.assertFalse(options.isTrustAll());
     }
 
     @Test
-    public void testRuleTlsSettingsOverrideGlobalSwitches() {
-        System.setProperty(Rule.TLS_VERIFY_HOST_PROPERTY, "false");
-        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "true");
+    public void testRuleTlsSettingsOverrideLegacyDefaults() {
         Rule rule = tlsRule("https");
         rule.setVerifyHost(true);
         rule.setTrustAll(false);
@@ -972,18 +960,30 @@ public class RuleFactoryTest {
     }
 
     @Test
-    public void testUnsetRuleTlsSettingFallsBackToGlobalSwitchIndependently() {
-        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "true");
+    public void testRuleTlsSettingsOverrideGlobalSwitches() {
+        System.setProperty(Rule.TLS_VERIFY_HOST_PROPERTY, "true");
+        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "false");
         Rule rule = tlsRule("https");
         rule.setVerifyHost(false);
+        rule.setTrustAll(true);
         HttpClientOptions options = rule.buildHttpClientOptions();
         Assert.assertFalse(options.isVerifyHost());
         Assert.assertTrue(options.isTrustAll());
     }
 
     @Test
+    public void testUnsetRuleTlsSettingFallsBackToGlobalSwitchIndependently() {
+        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "false");
+        Rule rule = tlsRule("https");
+        rule.setVerifyHost(true);
+        HttpClientOptions options = rule.buildHttpClientOptions();
+        Assert.assertTrue(options.isVerifyHost());
+        Assert.assertFalse(options.isTrustAll());
+    }
+
+    @Test
     public void testHttpIsNotAffectedByTlsSettings() {
-        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "true");
+        System.setProperty(Rule.TLS_TRUST_ALL_PROPERTY, "false");
         Assert.assertFalse(tlsRule("http").buildHttpClientOptions().isSsl());
     }
 

@@ -16,14 +16,18 @@ import java.util.regex.Pattern;
 public class Rule {
     /**
      * JVM system property controlling whether the server hostname is verified against its certificate
-     * for https targets. Defaults to {@code true}; set to {@code false} for the legacy insecure behavior.
+     * for https targets. Defaults to {@code false} (legacy behavior, no hostname verification); set to
+     * {@code true} to opt in to hostname verification.
      */
-    public static final String TLS_VERIFY_HOST_PROPERTY = "houston.gateleen.routing.rule.global.tls.verify-host";
+    public static final String TLS_VERIFY_HOST_PROPERTY = "org.swisspush.gateleen.routing.tls.verify-host";
     /**
      * JVM system property controlling whether any server certificate is trusted for https targets.
-     * Defaults to {@code false}; set to {@code true} for the legacy insecure behavior.
+     * Defaults to {@code true} (legacy behavior, every certificate is trusted); set to {@code false}
+     * to opt in to certificate validation.
      */
-    public static final String TLS_TRUST_ALL_PROPERTY = "houston.gateleen.routing.rule.global.tls.trust-all";
+    public static final String TLS_TRUST_ALL_PROPERTY = "org.swisspush.gateleen.routing.tls.trust-all";
+    public static final boolean TLS_VERIFY_HOST_DEFAULT_VALUE = false;
+    public static final boolean TLS_TRUST_ALL_DEFAULT_VALUE = true;
     private static final Logger LOG = LoggerFactory.getLogger(Rule.class);
     public static final String CONNECTION_POOL_SIZE_PROPERTY_NAME = "connectionPoolSize";
     public static final String MAX_WAIT_QUEUE_SIZE_PROPERTY_NAME = "maxWaitQueueSize";
@@ -337,10 +341,10 @@ public class Rule {
         if ("https".equals(getScheme())) {
             final boolean effectiveVerifyHost = verifyHost != null
                     ? verifyHost
-                    : Boolean.parseBoolean(System.getProperty(TLS_VERIFY_HOST_PROPERTY, "true"));
+                    : Boolean.parseBoolean(System.getProperty(TLS_VERIFY_HOST_PROPERTY, String.valueOf(TLS_VERIFY_HOST_DEFAULT_VALUE)));
             final boolean effectiveTrustAll = trustAll != null
                     ? trustAll
-                    : Boolean.parseBoolean(System.getProperty(TLS_TRUST_ALL_PROPERTY, "false"));
+                    : Boolean.parseBoolean(System.getProperty(TLS_TRUST_ALL_PROPERTY, String.valueOf(TLS_TRUST_ALL_DEFAULT_VALUE)));
             if (!effectiveVerifyHost || effectiveTrustAll) {
                 LOG.warn("Insecure TLS settings (verify-host={}, trust-all={}) are used for the https rule '{}'",
                         effectiveVerifyHost, effectiveTrustAll, getRuleIdentifier());
