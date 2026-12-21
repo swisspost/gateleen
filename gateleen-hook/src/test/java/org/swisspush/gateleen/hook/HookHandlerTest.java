@@ -571,6 +571,156 @@ public class HookHandlerTest {
     }
 
     @Test
+    public void staticListenerDoesNotExpireAndCanBeDeleted(TestContext context) {
+        String uri = "/gateleen/example/_hooks/listeners/http/service/static-listener";
+        String storageKey = HOOK_ROOT_URI + "registrations/listeners/http+service+static-listener+gateleen+example";
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
+        int[] status = new int[1];
+        String[] message = new String[1];
+        Buffer payload = new JsonObject().put("destination", "/target").put("static", true).toBuffer();
+
+        when(routingContext.request()).thenReturn(createSimpleRequest(PUT, uri, headers, payload, status, message));
+        hookHandler.handle(routingContext);
+
+        context.assertEquals(200, status[0]);
+        context.assertEquals("-1", headers.get(ExpiryCheckHandler.EXPIRE_AFTER_HEADER));
+        JsonObject stored = new JsonObject(storage.getMockData().get(storageKey));
+        context.assertNull(stored.getString("expirationTime"));
+        context.assertTrue(stored.getJsonObject("hook").getBoolean("static"));
+
+        when(routingContext.request()).thenReturn(createSimpleRequest(HttpMethod.DELETE, uri, Buffer.buffer(), status, message));
+        hookHandler.handle(routingContext);
+        context.assertEquals(200, status[0]);
+        context.assertFalse(storage.getMockData().containsKey(storageKey));
+    }
+
+    @Test
+    public void staticRouteDoesNotExpireAndCanBeUpdated(TestContext context) {
+        String uri = "/gateleen/example/_hooks/route";
+        String storageKey = HOOK_ROOT_URI + "registrations/routes/+gateleen+example+_hooks+route";
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
+        int[] status = new int[1];
+        String[] message = new String[1];
+        JsonObject hook = new JsonObject().put("destination", "http://localhost:8080/target").put("static", true);
+
+        when(routingContext.request()).thenReturn(createSimpleRequest(PUT, uri, headers, hook.toBuffer(), status, message));
+        hookHandler.handle(routingContext);
+
+        context.assertEquals(200, status[0]);
+        context.assertEquals("-1", headers.get(ExpiryCheckHandler.EXPIRE_AFTER_HEADER));
+        context.assertNull(new JsonObject(storage.getMockData().get(storageKey)).getString("expirationTime"));
+        await().atMost(2, TimeUnit.SECONDS).until(() -> hookHandler.routeRepository.getRoutes().containsKey("/gateleen/example"));
+        context.assertFalse(hookHandler.routeRepository.getRoutes().get("/gateleen/example").getHook().getExpirationTime().isPresent());
+
+        hook.put("static", false);
+        MultiMap updateHeaders = MultiMap.caseInsensitiveMultiMap().set(ExpiryCheckHandler.EXPIRE_AFTER_HEADER, "42");
+        when(routingContext.request()).thenReturn(createSimpleRequest(PUT, uri, updateHeaders, hook.toBuffer(), status, message));
+        hookHandler.handle(routingContext);
+        context.assertEquals(200, status[0]);
+        context.assertEquals("42", updateHeaders.get(ExpiryCheckHandler.EXPIRE_AFTER_HEADER));
+        context.assertNotNull(new JsonObject(storage.getMockData().get(storageKey)).getString("expirationTime"));
+        await().atMost(2, TimeUnit.SECONDS).until(() ->
+                hookHandler.routeRepository.getRoutes().get("/gateleen/example").getHook().getExpirationTime().isPresent());
+    }
+
+    @Test
+    public void staticListenerHonorsExplicitExpirationHeader(TestContext context) {
+        String uri = "/gateleen/example/_hooks/listeners/http/service/static-expiring-listener";
+        String storageKey = HOOK_ROOT_URI + "registrations/listeners/http+service+static-expiring-listener+gateleen+example";
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap().set(ExpiryCheckHandler.EXPIRE_AFTER_HEADER, "42");
+        int[] status = new int[1];
+        String[] message = new String[1];
+        Buffer payload = new JsonObject().put("destination", "/target").put("static", true).toBuffer();
+
+        when(routingContext.request()).thenReturn(createSimpleRequest(PUT, uri, headers, payload, status, message));
+        hookHandler.handle(routingContext);
+
+        context.assertEquals(200, status[0]);
+        context.assertEquals("42", headers.get(ExpiryCheckHandler.EXPIRE_AFTER_HEADER));
+        context.assertNotNull(new JsonObject(storage.getMockData().get(storageKey)).getString("expirationTime"));
+    }
+
+    @Test
+    public void staticRouteHonorsExplicitExpirationHeader(TestContext context) {
+        String uri = "/gateleen/example/_hooks/route";
+        String storageKey = HOOK_ROOT_URI + "registrations/routes/+gateleen+example+_hooks+route";
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap().set(ExpiryCheckHandler.EXPIRE_AFTER_HEADER, "42");
+        int[] status = new int[1];
+        String[] message = new String[1];
+        Buffer payload = new JsonObject().put("destination", "http://localhost:8080/target").put("static", true).toBuffer();
+
+        DateTime before = DateTime.now();
+        when(routingContext.request()).thenReturn(createSimpleRequest(PUT, uri, headers, payload, status, message));
+        hookHandler.handle(routingContext);
+        DateTime after = DateTime.now();
+
+        context.assertEquals(200, status[0]);
+        context.assertEquals("42", headers.get(ExpiryCheckHandler.EXPIRE_AFTER_HEADER));
+
+        JsonObject stored = new JsonObject(storage.getMockData().get(storageKey));
+        context.assertTrue(stored.getJsonObject("hook").getBoolean("static"));
+        DateTime storedExpiration = ExpiryCheckHandler.parseDateTime(stored.getString("expirationTime"));
+        assertExpirationAround42Seconds(context, storedExpiration, before, after);
+
+        await().atMost(2, TimeUnit.SECONDS).until(() -> hookHandler.routeRepository.getRoutes().containsKey("/gateleen/example"));
+        HttpHook routeHook = hookHandler.routeRepository.getRoutes().get("/gateleen/example").getHook();
+        context.assertTrue(routeHook.getExpirationTime().isPresent());
+        assertExpirationAround42Seconds(context, routeHook.getExpirationTime().get(), before, after);
+    }
+
+    private static void assertExpirationAround42Seconds(TestContext context, DateTime expiration, DateTime before, DateTime after) {
+        // the stored expiration string has millisecond precision, so allow for a small tolerance
+        context.assertFalse(expiration.isBefore(before.plusSeconds(42).minusSeconds(1)), "Expiration " + expiration + " is too early");
+        context.assertFalse(expiration.isAfter(after.plusSeconds(42).plusSeconds(1)), "Expiration " + expiration + " is too late");
+    }
+
+    @Test
+    public void nonStaticListenerPreservesExpirationHeader(TestContext context) {
+        String uri = "/gateleen/example/_hooks/listeners/http/service/dynamic-listener";
+        String storageKey = HOOK_ROOT_URI + "registrations/listeners/http+service+dynamic-listener+gateleen+example";
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap().set(ExpiryCheckHandler.EXPIRE_AFTER_HEADER, "42");
+        int[] status = new int[1];
+        String[] message = new String[1];
+        Buffer payload = new JsonObject().put("destination", "/target").put("static", false).toBuffer();
+
+        when(routingContext.request()).thenReturn(createSimpleRequest(PUT, uri, headers, payload, status, message));
+        hookHandler.handle(routingContext);
+
+        context.assertEquals(200, status[0]);
+        context.assertEquals("42", headers.get(ExpiryCheckHandler.EXPIRE_AFTER_HEADER));
+        context.assertNotNull(new JsonObject(storage.getMockData().get(storageKey)).getString("expirationTime"));
+    }
+
+    @Test
+    public void staticHooksAreRestoredFromStorage(TestContext context) {
+        String listenerName = "static-listener";
+        String routeName = "static-route";
+        String listenerBase = HOOK_ROOT_URI + "registrations/listeners/";
+        String routeBase = HOOK_ROOT_URI + "registrations/routes/";
+        storage.putMockData(listenerBase, new JsonObject().put("listeners", new JsonArray().add(listenerName)).encode());
+        storage.putMockData(routeBase, new JsonObject().put("routes", new JsonArray().add(routeName)).encode());
+        storage.putMockData(listenerBase + listenerName, new JsonObject()
+                .put("requesturl", "/gateleen/example/_hooks/listeners/http/service/static-listener")
+                .put("hook", new JsonObject().put("destination", "/target").put("static", true)).encode());
+        storage.putMockData(routeBase + routeName, new JsonObject()
+                .put("requesturl", "/gateleen/example/_hooks/route")
+                .put("hook", new JsonObject().put("destination", "http://localhost:8080/target").put("static", true)).encode());
+        Vertx restartedVertx = Vertx.vertx();
+        try {
+            MonitoringHandler restartedMonitoring = mock(MonitoringHandler.class);
+            HookHandler restartedHandler = new HookHandler(restartedVertx, httpClient, storage, loggingResourceManager,
+                    logAppenderRepository, restartedMonitoring, "userProfilePath", HOOK_ROOT_URI, requestQueue, false, reducedPropagationManager);
+            restartedHandler.init();
+
+            await().atMost(2, TimeUnit.SECONDS).until(() -> restartedHandler.routeRepository.getRoutes().containsKey("/gateleen/example"));
+            context.assertFalse(restartedHandler.routeRepository.getRoutes().get("/gateleen/example").getHook().getExpirationTime().isPresent());
+            verify(restartedMonitoring, timeout(2000)).updateListenerCount(1);
+        } finally {
+            restartedVertx.close();
+        }
+    }
+
+    @Test
     public void listenerRegistration_acceptOnlyWhitelistedHttpMethods(TestContext testContext) {
 
         // Mock a request using all allowed request methods.

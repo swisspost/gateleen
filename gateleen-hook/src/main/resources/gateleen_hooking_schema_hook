@@ -42,6 +42,10 @@
 		"destination": {
 			"type": "string"
 		},
+		"static": {
+			"description": "Keep this hook until it is explicitly updated or deleted.",
+			"type": "boolean"
+		},
         "translateStatus": {
             "description": "Mapping to transform backend HTTP status.",
             "type": "object",
