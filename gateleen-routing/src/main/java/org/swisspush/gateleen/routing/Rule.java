@@ -17,6 +17,9 @@ public class Rule {
     public static final String CONNECTION_TIMEOUT_SEC_PROPERTY_NAME = "timeout";
     public static final String STORAGE_TIMEOUT_SEC_PROPERTY_NAME = "storageTimeout";
     public static final int STORAGE_TIMEOUT_SEC_DEFAULT_VALUE = 10;
+    public static final int STORAGE_TIMEOUT_SEC_MIN_VALUE = 1;
+    // largest number of seconds that still fits into an int when converted to milliseconds
+    public static final int STORAGE_TIMEOUT_SEC_MAX_VALUE = Integer.MAX_VALUE / 1000;
     public static final int CONNECTION_POOL_SIZE_DEFAULT_VALUE = 50;
     public static final int MAX_WAIT_QUEUE_SIZE_DEFAULT_VALUE = -1;
     public static final int CONNECTION_TIMEOUT_SEC_DEFAULT_VALUE = 30;
