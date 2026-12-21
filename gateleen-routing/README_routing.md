@@ -235,6 +235,131 @@ status translation, it is appended, e.g. `... with HTTP 404 (client received HTT
 
 Requests that were not retried produce no summary line; their logging is unchanged.
 
+## TLS verification for https targets
+
+### Behaviour
+
+By default Gateleen does **not** change how `https` targets are handled: for routing rules and hook
+routes whose target `url` uses the `https` scheme both TLS checks stay disabled (every certificate is
+trusted, no hostname verification), as in earlier versions. Upgrading Gateleen alone does not change
+this behaviour. Verification has to be enabled explicitly (see
+[Enabling TLS verification](#enabling-tls-verification)). Once enabled:
+
+1. **Certificate validation**: the certificate presented by the backend must be valid (not expired)
+   and issued by a certificate authority trusted by the JVM.
+2. **Hostname verification**: the host name in the rule's `url` must match the certificate
+   (subject alternative names / common name).
+
+Targets with the `http` scheme are not affected.
+
+> **Security note.** With the default settings a forged or unrelated certificate is accepted
+> silently, which allows man-in-the-middle attacks. Enabling verification is recommended. Enabling it
+> breaks routes to backends that only work because of the disabled checks, for example:
+>
+> - self-signed certificates
+> - certificates issued by an internal CA that is not in the JVM truststore
+> - expired certificates
+> - backends addressed by an IP address or an alias that is not part of the certificate
+>   (hostname mismatch)
+
+With verification enabled, failures are handled like any other failed connection to the backend (the request
+fails; see [Request retries](#request-retries) for how connection failures are answered and retried).
+The reason (for example `PKIX path building failed` or a hostname verification error) is
+logged by the HTTP client.
+
+### Recommended fix
+
+Fix the cause rather than disabling the checks:
+
+- Import the CA certificate (or the self-signed certificate) into the truststore used by the JVM, or
+  point the JVM to a dedicated truststore, e.g.
+  `-Djavax.net.ssl.trustStore=/path/to/truststore.jks -Djavax.net.ssl.trustStorePassword=...`
+- Use a host name in the rule's `url` that is covered by the certificate.
+- Renew expired certificates.
+
+### Enabling TLS verification
+
+TLS verification is configured with two JVM system properties. Each switch is independent of the other:
+
+| System property | Default | Effect |
+|-----------------|---------|--------|
+| `org.swisspush.gateleen.routing.tls.verify-host` | `false` | `true` verifies the hostname against the server certificate |
+| `org.swisspush.gateleen.routing.tls.trust-all` | `true` | `false` validates the server certificate (expiry, trusted CA) instead of trusting every certificate |
+
+The defaults keep the legacy behaviour. To enable full verification set both:
+
+```
+-Dorg.swisspush.gateleen.routing.tls.trust-all=false
+-Dorg.swisspush.gateleen.routing.tls.verify-host=true
+```
+
+Typical cases:
+
+| Situation | Needed setting |
+|-----------|----------------|
+| Valid certificate, matching host name | `trust-all=false` and `verify-host=true` |
+| Trusted certificate, but the host name does not match (e.g. access by IP) | `trust-all=false` (keep `verify-host=false`) |
+| Self-signed / unknown CA certificate, host name matches | prefer truststore; otherwise keep `trust-all=true` and set `verify-host=true` |
+| Self-signed certificate and host name mismatch | keep the defaults |
+
+Details:
+
+- The system properties are **global defaults**: they apply to all routing rules and hook routes
+  using `https`. A routing rule can override them individually, see
+  [Per rule settings](#per-rule-settings). Hook routes have no per-hook override; the hook JSON
+  schema is unchanged.
+- Only the values `true` and `false` are meaningful; any other value of a set property is treated as
+  `false`. This means an invalid value for `trust-all` enables certificate validation and an invalid value
+  for `verify-host` disables hostname verification, so use exactly `true` or `false`.
+- The properties are read when the HTTP client of a rule or hook route is created. Set them at JVM
+  startup. A change of the system property at runtime only takes effect for clients created
+  afterwards, e.g. when the routing rules are reloaded or a hook route is registered anew.
+- Whenever an `https` rule or hook route is created with an insecure setting, a **warning** is
+  logged (including the rule identifier and the effective values), so that insecure usage can be
+  found in the logs.
+
+### Per rule settings
+
+A single routing rule can override the global defaults with the optional boolean properties
+`verifyHost` and `trustAll` in the routing rule JSON. This allows to enable verification for one
+backend only, or to relax the checks for the one backend that needs it when verification is enabled globally:
+
+```json
+{
+  "/secure/(.*)": {
+    "url": "https://secure-backend:8443/$1",
+    "trustAll": false,
+    "verifyHost": true
+  },
+  "/internal/(.*)": {
+    "url": "https://10.1.2.3:8443/$1",
+    "verifyHost": false
+  }
+}
+```
+
+| Rule property | Type | Effect |
+|---------------|------|--------|
+| `verifyHost` | boolean | `true` verifies the host name against the certificate for this rule. `false` disables it even if the global switch enabled it. |
+| `trustAll` | boolean | `false` enforces certificate validation for this rule. `true` trusts every certificate even if the global switch disabled trust-all. |
+
+Resolution order, evaluated separately for each of the two settings:
+
+1. The property in the routing rule, if present.
+2. Otherwise the global system property.
+3. Otherwise the legacy default (`verifyHost=false`, `trustAll=true`).
+
+Notes:
+
+- Both properties only have an effect for rules with an `https` target `url`; they are ignored for
+  `http`, `path` (local) and `storage` rules.
+- The rule properties are validated against the routing rule schema and must be JSON booleans
+  (`true` / `false`, not strings).
+- The rule is built when the routing rules are loaded, so a changed rule takes effect with the next
+  routing rules update.
+- A warning is logged for each `https` rule that ends up with an insecure effective setting,
+  regardless of whether it came from the rule or the global switch.
+
 ## Routing configuration
 To configure the routing, the _ConfigurationResourceManager_ and the path to the configuration resource have to be configured in the _Router_ by calling:
 

@@ -3,6 +3,8 @@ package org.swisspush.gateleen.routing;
 import io.vertx.core.http.Http2Settings;
 import io.vertx.core.http.HttpClientOptions;
 import io.vertx.core.net.ProxyOptions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.swisspush.gateleen.core.http.HeaderFunction;
 import org.swisspush.gateleen.core.http.HeaderFunctions;
 
@@ -12,6 +14,21 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 public class Rule {
+    /**
+     * JVM system property controlling whether the server hostname is verified against its certificate
+     * for https targets. Defaults to {@code false} (legacy behavior, no hostname verification); set to
+     * {@code true} to opt in to hostname verification.
+     */
+    public static final String TLS_VERIFY_HOST_PROPERTY = "org.swisspush.gateleen.routing.tls.verify-host";
+    /**
+     * JVM system property controlling whether any server certificate is trusted for https targets.
+     * Defaults to {@code true} (legacy behavior, every certificate is trusted); set to {@code false}
+     * to opt in to certificate validation.
+     */
+    public static final String TLS_TRUST_ALL_PROPERTY = "org.swisspush.gateleen.routing.tls.trust-all";
+    public static final boolean TLS_VERIFY_HOST_DEFAULT_VALUE = false;
+    public static final boolean TLS_TRUST_ALL_DEFAULT_VALUE = true;
+    private static final Logger LOG = LoggerFactory.getLogger(Rule.class);
     public static final String CONNECTION_POOL_SIZE_PROPERTY_NAME = "connectionPoolSize";
     public static final String MAX_WAIT_QUEUE_SIZE_PROPERTY_NAME = "maxWaitQueueSize";
     public static final String CONNECTION_TIMEOUT_SEC_PROPERTY_NAME = "timeout";
@@ -47,6 +64,34 @@ public class Rule {
     private ProxyOptions proxyOptions;
 
     private String storage;
+
+    // null means: use the global system property
+    private Boolean verifyHost;
+    private Boolean trustAll;
+
+    /**
+     * @return the rule specific hostname verification setting for https targets,
+     * or {@code null} if the global {@link #TLS_VERIFY_HOST_PROPERTY} applies
+     */
+    public Boolean getVerifyHost() {
+        return verifyHost;
+    }
+
+    public void setVerifyHost(Boolean verifyHost) {
+        this.verifyHost = verifyHost;
+    }
+
+    /**
+     * @return the rule specific trust-all setting for https targets,
+     * or {@code null} if the global {@link #TLS_TRUST_ALL_PROPERTY} applies
+     */
+    public Boolean getTrustAll() {
+        return trustAll;
+    }
+
+    public void setTrustAll(Boolean trustAll) {
+        this.trustAll = trustAll;
+    }
 
     public String getRuleIdentifier() {
         if(metricName != null){
@@ -294,7 +339,17 @@ public class Rule {
                 // use a static instance.
                 .setInitialSettings(htt2Settings);
         if ("https".equals(getScheme())) {
-            options.setSsl(true).setVerifyHost(false).setTrustAll(true);
+            final boolean effectiveVerifyHost = verifyHost != null
+                    ? verifyHost
+                    : Boolean.parseBoolean(System.getProperty(TLS_VERIFY_HOST_PROPERTY, String.valueOf(TLS_VERIFY_HOST_DEFAULT_VALUE)));
+            final boolean effectiveTrustAll = trustAll != null
+                    ? trustAll
+                    : Boolean.parseBoolean(System.getProperty(TLS_TRUST_ALL_PROPERTY, String.valueOf(TLS_TRUST_ALL_DEFAULT_VALUE)));
+            if (!effectiveVerifyHost || effectiveTrustAll) {
+                LOG.warn("Insecure TLS settings (verify-host={}, trust-all={}) are used for the https rule '{}'",
+                        effectiveVerifyHost, effectiveTrustAll, getRuleIdentifier());
+            }
+            options.setSsl(true).setVerifyHost(effectiveVerifyHost).setTrustAll(effectiveTrustAll);
         }
 
         if (getProxyOptions() != null) {

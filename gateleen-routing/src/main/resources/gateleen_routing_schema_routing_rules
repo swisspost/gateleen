@@ -81,6 +81,14 @@
 					"default": false,
 					"type": "boolean"
 				},
+				"verifyHost": {
+					"description": "Only for https targets: verify the backend host name against its certificate. Overrides the global system property 'org.swisspush.gateleen.routing.tls.verify-host' (default false) for this rule. Setting false is insecure.",
+					"type": "boolean"
+				},
+				"trustAll": {
+					"description": "Only for https targets: trust any backend certificate, including self-signed and expired ones. Overrides the global system property 'org.swisspush.gateleen.routing.tls.trust-all' (default true) for this rule. Setting true is insecure.",
+					"type": "boolean"
+				},
 				"logExpiry": {
 					"description": "The number of seconds to keep track of the response body in the request log. Has no effect for local/storage forwarding.",
 					"type": "integer",
