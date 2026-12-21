@@ -518,14 +518,14 @@ public class RunConfig {
         log.info("deploying redis module with host: {}, port: {}, TLS: {}", redisHost, redisPort, redisEnableTls);
 
         // redisques module
-        vertx.deployVerticle("org.swisspush.redisques.RedisQues", new DeploymentOptions().setConfig(RunConfig.buildRedisquesConfig()).setInstances(4), event -> {
+        vertx.deployVerticle("org.swisspush.redisques.RedisQues", new DeploymentOptions().setConfig(RunConfig.buildRedisquesConfig()).setInstances(4)).onComplete(event -> {
             if (event.failed()) {
                 log.error("Could not load redisques module", event.cause());
                 handler.handle(false);
                 return;
             }
             // rest storage module
-            vertx.deployVerticle("org.swisspush.reststorage.RestStorageMod", new DeploymentOptions().setConfig(RunConfig.buildStorageConfig()).setInstances(4), event1 -> {
+            vertx.deployVerticle("org.swisspush.reststorage.RestStorageMod", new DeploymentOptions().setConfig(RunConfig.buildStorageConfig()).setInstances(4)).onComplete(event1 -> {
                 if (event1.failed()) {
                     log.error("Could not load rest storage redis module", event1.cause());
                     handler.handle(false);
@@ -533,7 +533,7 @@ public class RunConfig {
                 }
 
                 // metrics module
-                vertx.deployVerticle("org.swisspush.metrics.MetricsModule", new DeploymentOptions().setConfig(RunConfig.buildMetricsConfig()), event2 -> {
+                vertx.deployVerticle("org.swisspush.metrics.MetricsModule", new DeploymentOptions().setConfig(RunConfig.buildMetricsConfig())).onComplete(event2 -> {
                     if (event2.failed()) {
                         log.error("Could not load metrics module", event2.cause());
                         handler.handle(false);

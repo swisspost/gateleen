@@ -4,7 +4,6 @@ import io.vertx.core.Handler;
 import io.vertx.core.MultiMap;
 import io.vertx.core.Vertx;
 import io.vertx.core.http.HttpMethod;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.ext.web.RoutingContext;
@@ -46,7 +45,7 @@ public class DefaultValidationSchemaProviderTest {
     public void testSchemaFromLocation(TestContext context){
         schemaProvider.schemaFromLocation(new SchemaLocation("/path/to/schema", null));
 
-        ArgumentCaptor<HeadersMultiMap> headersCaptor = ArgumentCaptor.forClass(HeadersMultiMap.class);
+        ArgumentCaptor<MultiMap> headersCaptor = ArgumentCaptor.forClass(MultiMap.class);
         verify(clientRequestCreator, times(1)).createClientRequest(
                 eq(HttpMethod.GET),
                 eq("/path/to/schema"),
@@ -65,7 +64,7 @@ public class DefaultValidationSchemaProviderTest {
         schemaProvider = new DefaultValidationSchemaProvider(vertx, clientRequestCreator, Duration.ofSeconds(5), Map.of("foo", "bar"));
         schemaProvider.schemaFromLocation(new SchemaLocation("/path/to/schema", null));
 
-        ArgumentCaptor<HeadersMultiMap> headersCaptor = ArgumentCaptor.forClass(HeadersMultiMap.class);
+        ArgumentCaptor<MultiMap> headersCaptor = ArgumentCaptor.forClass(MultiMap.class);
         verify(clientRequestCreator, times(1)).createClientRequest(
                 eq(HttpMethod.GET),
                 eq("/path/to/schema"),

@@ -172,7 +172,7 @@ public class PackingHandler {
                 ExpiryCheckHandler.updateServerTimestampHeader(req);
 
                 JsonObject enqueOp = buildEnqueueOperation(queueName, req.toJsonObject().put(QueueClient.QUEUE_TIMESTAMP, System.currentTimeMillis()).encode());
-                vertx.eventBus().request(redisquesAddress, enqueOp, (Handler<AsyncResult<Message<JsonObject>>>) event -> {
+                vertx.eventBus().<JsonObject>request(redisquesAddress, enqueOp).onComplete(event -> {
                     if (event.failed()) {
                         requestLog.error("Could not enqueue request {}", req.toJsonObject().encodePrettily());
                         if (requestLog.isWarnEnabled()) {

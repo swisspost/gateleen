@@ -45,7 +45,7 @@ public class LocalHttpServerResponseTest {
      */
     @After
     public void tearDown(TestContext ctx) {
-        vertx.close(ctx.asyncAssertSuccess());
+        vertx.close().onComplete(ctx.asyncAssertSuccess());
     }
 
     /**

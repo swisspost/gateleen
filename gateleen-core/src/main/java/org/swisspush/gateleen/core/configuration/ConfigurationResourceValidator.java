@@ -44,18 +44,16 @@ class ConfigurationResourceValidator {
 
     public void validateConfigurationResource(Buffer configurationResource, String resourceSchema,
                                               Handler<AsyncResult<ValidationResult>> resultHandler){
-        vertx.executeBlocking(future -> {
+        vertx.executeBlocking(() -> {
             if(!JsonUtil.isValidJson(configurationResource)){
                 String message = "Unable to parse json";
                 log.warn(message);
-                future.complete(new ValidationResult(ValidationStatus.VALIDATED_NEGATIV, message));
-                return;
+                return new ValidationResult(ValidationStatus.VALIDATED_NEGATIV, message);
             }
 
             if(StringUtils.isEmpty(resourceSchema)){
                 log.info("validated positive since no schema was provided");
-                future.complete(new ValidationResult(ValidationStatus.VALIDATED_POSITIV));
-                return;
+                return new ValidationResult(ValidationStatus.VALIDATED_POSITIV);
             }
 
             JsonObject schemaObject;
@@ -64,8 +62,7 @@ class ConfigurationResourceValidator {
             } catch(DecodeException ex) {
                 String message = "Unable to parse json schema";
                 log.warn(message);
-                future.complete(new ValidationResult(ValidationStatus.VALIDATED_NEGATIV, message));
-                return;
+                return new ValidationResult(ValidationStatus.VALIDATED_NEGATIV, message);
             }
 
             if(SCHEMA_DECLARATION.equals(schemaObject.getString("$schema"))) {
@@ -75,30 +72,29 @@ class ConfigurationResourceValidator {
                 } catch (Exception e) {
                     String message = "Cannot load schema";
                     log.warn(message, e);
-                    future.complete(new ValidationResult(ValidationStatus.VALIDATED_NEGATIV, message));
-                    return;
+                    return new ValidationResult(ValidationStatus.VALIDATED_NEGATIV, message);
                 }
                 try {
                     JsonNode jsonNode = OBJECT_MAPPER.readTree(configurationResource.toString());
                     final Set<ValidationMessage> valMsgs = schema.validate(jsonNode);
                     if(valMsgs.isEmpty()) {
                         log.info("validated positive");
-                        future.complete(new ValidationResult(ValidationStatus.VALIDATED_POSITIV));
+                        return new ValidationResult(ValidationStatus.VALIDATED_POSITIV);
                     } else {
                         JsonArray validationDetails = extractMessagesAsJson(valMsgs);
-                        future.complete(new ValidationResult(ValidationStatus.VALIDATED_NEGATIV, "Validation failed", validationDetails));
+                        return new ValidationResult(ValidationStatus.VALIDATED_NEGATIV, "Validation failed", validationDetails);
                     }
                 } catch (IOException e) {
                     String message = "Cannot read JSON";
                     log.warn("{}", message, e);
-                    future.complete(new ValidationResult(ValidationStatus.VALIDATED_NEGATIV, message));
+                    return new ValidationResult(ValidationStatus.VALIDATED_NEGATIV, message);
                 }
             } else {
                 String message = "Invalid schema: Expected property '$schema' with content '"+SCHEMA_DECLARATION+"'";
                 log.warn("{}", message);
-                future.complete(new ValidationResult(ValidationStatus.VALIDATED_NEGATIV, message));
+                return new ValidationResult(ValidationStatus.VALIDATED_NEGATIV, message);
             }
-        }, resultHandler);
+        }).onComplete(resultHandler);
     }
 
     private JsonArray extractMessagesAsJson(Set<ValidationMessage> valMsgs){

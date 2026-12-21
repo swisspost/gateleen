@@ -102,7 +102,7 @@ public class LuaScriptState {
                 return;
             }
             RedisAPI redisAPI = redisEv.result();
-            redisAPI.script(Arrays.asList("exists", sha), resultArray -> {
+            redisAPI.script(Arrays.asList("exists", sha)).onComplete(resultArray -> {
                 if (resultArray.failed()) {
                     log.error("stacktrace", exceptionFactory.newException(
                         "redisAPI.script(['exists', sha]) failed", resultArray.cause()));
@@ -115,7 +115,7 @@ public class LuaScriptState {
                     redisCommand.exec(executionCounterIncr);
                 } else {
                     log.info("loading lua script for script type: {} log output: {}", luaScriptType, logoutput);
-                    redisAPI.script(Arrays.asList("load", script), stringAsyncResult -> {
+                    redisAPI.script(Arrays.asList("load", script)).onComplete(stringAsyncResult -> {
                         String redisSha = stringAsyncResult.result().toString();
                         log.info("got sha from redis for lua script: {}: {}", luaScriptType, redisSha);
                         if (!redisSha.equals(sha)) {

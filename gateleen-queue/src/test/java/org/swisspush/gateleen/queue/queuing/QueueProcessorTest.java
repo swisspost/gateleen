@@ -108,7 +108,7 @@ public class QueueProcessorTest {
         QueueCircuitBreaker circuitBreaker = Mockito.spy(new ConfigurableQueueCircuitBreaker(QueueCircuitState.OPEN, true, true));
         new QueueProcessor(vertx, httpClient, monitoringHandler, circuitBreaker);
 
-        vertx.eventBus().request(Address.queueProcessorAddress(), buildQueueEventBusMessage("my_queue"), event -> {
+        vertx.eventBus().<JsonObject>request(Address.queueProcessorAddress(), buildQueueEventBusMessage("my_queue")).onComplete(event -> {
             context.assertTrue(event.succeeded());
             JsonObject result = (JsonObject) event.result().body();
             context.assertEquals("error", result.getString("status"));
@@ -141,7 +141,8 @@ public class QueueProcessorTest {
         QueueCircuitBreaker circuitBreaker = Mockito.spy(new ConfigurableQueueCircuitBreaker(QueueCircuitState.OPEN, false, true));
         new QueueProcessor(vertx, httpClient, monitoringHandler, circuitBreaker);
 
-        vertx.eventBus().request(Address.queueProcessorAddress(), buildQueueEventBusMessage("my_queue"), new DeliveryOptions().setSendTimeout(1000), event -> {
+        vertx.eventBus().<JsonObject>request(Address.queueProcessorAddress(), buildQueueEventBusMessage("my_queue"),
+                new DeliveryOptions().setSendTimeout(1000)).onComplete(event -> {
             verify(circuitBreaker, times(1)).isCircuitCheckEnabled();
             verify(circuitBreaker, never()).handleQueuedRequest(anyString(), any(HttpRequest.class));
             verify(httpClient, times(1)).request(any(HttpMethod.class), anyString());
@@ -156,7 +157,7 @@ public class QueueProcessorTest {
 
         setHttpClientRespondStatusCode(StatusCode.OK);
 
-        vertx.eventBus().request(Address.queueProcessorAddress(), buildQueueEventBusMessage("my_queue"), event -> {
+        vertx.eventBus().<JsonObject>request(Address.queueProcessorAddress(), buildQueueEventBusMessage("my_queue")).onComplete(event -> {
             context.assertTrue(event.succeeded());
             JsonObject result = (JsonObject) event.result().body();
             context.assertEquals("ok", result.getString("status"));
@@ -190,7 +191,7 @@ public class QueueProcessorTest {
                 .put("queue", "my_queue")
                 .put("payload", queueItems.encode());
 
-        vertx.eventBus().request(Address.queueProcessorAddress(), batchedQueue, event -> {
+        vertx.eventBus().<JsonObject>request(Address.queueProcessorAddress(), batchedQueue).onComplete(event -> {
             context.assertTrue(event.succeeded());
             JsonObject result = (JsonObject) event.result().body();
             context.assertEquals("ok", result.getString("status"));
@@ -220,7 +221,7 @@ public class QueueProcessorTest {
                 .put("queue", "my_queue")
                 .put("payload", queueItems.encode());
 
-        vertx.eventBus().request(Address.queueProcessorAddress(), batchedQueue, event -> {
+        vertx.eventBus().<JsonObject>request(Address.queueProcessorAddress(), batchedQueue).onComplete(event -> {
             context.assertTrue(event.succeeded());
             JsonObject result = (JsonObject) event.result().body();
             context.assertEquals("ok", result.getString("status"));
@@ -236,7 +237,7 @@ public class QueueProcessorTest {
 
         setHttpClientRespondStatusCode(StatusCode.BAD_REQUEST);
 
-        vertx.eventBus().request(Address.queueProcessorAddress(), buildQueueEventBusMessage("my_queue"), event -> {
+        vertx.eventBus().<JsonObject>request(Address.queueProcessorAddress(), buildQueueEventBusMessage("my_queue")).onComplete(event -> {
             context.assertTrue(event.succeeded());
             JsonObject result = (JsonObject) event.result().body();
             context.assertEquals("error", result.getString("status"));
@@ -254,7 +255,7 @@ public class QueueProcessorTest {
 
         setHttpClientRespondStatusCode(StatusCode.BAD_REQUEST);
 
-        vertx.eventBus().request(Address.queueProcessorAddress(), buildQueueEventBusMessage("my_queue", QUEUE_RETRY_400), event -> {
+        vertx.eventBus().<JsonObject>request(Address.queueProcessorAddress(), buildQueueEventBusMessage("my_queue", QUEUE_RETRY_400)).onComplete(event -> {
             context.assertTrue(event.succeeded());
             JsonObject result = (JsonObject) event.result().body();
             context.assertEquals("ok", result.getString("status"));
@@ -271,7 +272,7 @@ public class QueueProcessorTest {
 
         setHttpClientRespondStatusCode(StatusCode.SERVICE_UNAVAILABLE);
 
-        EventBus request = vertx.eventBus().request(Address.queueProcessorAddress(), buildQueueEventBusMessage("my_queue", QUEUE_RETRY_400), event -> {
+        vertx.eventBus().<JsonObject>request(Address.queueProcessorAddress(), buildQueueEventBusMessage("my_queue", QUEUE_RETRY_400)).onComplete(event -> {
             context.assertTrue(event.succeeded());
             JsonObject result = (JsonObject) event.result().body();
             context.assertEquals("error", result.getString("status"));
@@ -307,55 +308,18 @@ public class QueueProcessorTest {
         doAnswer(invocation -> {
             HttpMethod httpMethod = (HttpMethod) invocation.getArguments()[0];
             String url = (String) invocation.getArguments()[1];
-            Supplier<Handler<RoutingContext>> getRoutingContextHandler = () -> mock(Handler.class);
-            LocalHttpClientRequest request = new LocalHttpClientRequest(httpMethod, url, vertx, getRoutingContextHandler, exceptionFactory, new LocalHttpServerResponse(vertx, exceptionFactory)) {
-                @Override
-                public HttpClientRequest response(Handler<AsyncResult<HttpClientResponse>> handler) {
-                    FastFaiHttpClientResponse response = new FastFaiHttpClientResponse() {
-                        @Override
-                        public int statusCode() {
-                            return statusCode.getStatusCode();
-                        }
-
-                        @Override
-                        public String statusMessage() {
-                            return statusCode.getStatusMessage();
-                        }
-
-                        @Override
-                        public Future<Buffer> body() {
-                            return null;
-                        }
-
-                        @Override
-                        public Future<Void> end() {
-                            return null;
-                        }
-
-                        @Override
-                        public HttpClientResponse endHandler(Handler<Void> endHandler) {
-                            return this;
-                        }
-
-                        @Override
-                        public HttpClientResponse exceptionHandler(Handler<Throwable> handler) {
-                            return this;
-                        }
-
-                        @Override
-                        public HttpClientResponse bodyHandler(Handler<Buffer> bodyHandler) {
-                            return this;
-                        }
-
-                        @Override
-                        public HttpClientResponse handler(Handler<Buffer> handler) {
-                            return this;
-                        }
-                    };
-                    handler.handle(new SucceededFuture<>(response));
-                    return this;
-                }
-            };
+            HttpClientRequest request = Mockito.mock(HttpClientRequest.class);
+            HttpClientResponse response = Mockito.mock(HttpClientResponse.class);
+            when(response.statusCode()).thenReturn(statusCode.getStatusCode());
+            when(response.statusMessage()).thenReturn(statusCode.getStatusMessage());
+            when(response.handler(any())).thenReturn(response);
+            when(response.endHandler(any())).thenReturn(response);
+            when(response.exceptionHandler(any())).thenReturn(response);
+            when(request.headers()).thenReturn(MultiMap.caseInsensitiveMultiMap());
+            when(request.exceptionHandler(any())).thenReturn(request);
+            when(request.idleTimeout(anyLong())).thenReturn(request);
+            when(request.send()).thenReturn(Future.succeededFuture(response));
+            when(request.send(any(Buffer.class))).thenReturn(Future.succeededFuture(response));
             return Future.succeededFuture(request);
         }).when(httpClient).request(any(HttpMethod.class), anyString());
     }
@@ -376,10 +340,8 @@ public class QueueProcessorTest {
 
         doAnswer(invocation -> {
             sentPayload.set(invocation.getArgument(0));
-            Handler<AsyncResult<HttpClientResponse>> handler = invocation.getArgument(1);
-            handler.handle(new SucceededFuture<>(response));
-            return request;
-        }).when(request).send(any(Buffer.class), any());
+            return Future.succeededFuture(response);
+        }).when(request).send(any(Buffer.class));
 
         when(httpClient.request(any(HttpMethod.class), anyString())).thenReturn(Future.succeededFuture(request));
     }

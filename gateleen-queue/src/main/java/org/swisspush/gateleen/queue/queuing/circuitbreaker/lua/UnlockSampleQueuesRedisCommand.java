@@ -35,7 +35,7 @@ public class UnlockSampleQueuesRedisCommand implements RedisCommand {
     @Override
     public void exec(int executionCounter) {
         List<String> args = RedisUtils.toPayload(luaScriptState.getSha(), keys.size(), keys, arguments);
-        redisProvider.redis().onSuccess(redisAPI -> redisAPI.evalsha(args, event -> {
+        redisProvider.redis().onSuccess(redisAPI -> redisAPI.evalsha(args).onComplete(event -> {
             if (event.succeeded()) {
                 Response result = event.result();
                 promise.complete(result);

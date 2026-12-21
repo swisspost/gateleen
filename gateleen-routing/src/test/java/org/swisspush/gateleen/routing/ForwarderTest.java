@@ -5,7 +5,6 @@ import io.vertx.core.MultiMap;
 import io.vertx.core.Vertx;
 import io.vertx.core.http.HttpClient;
 
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
@@ -93,7 +92,7 @@ public class ForwarderTest {
         Rule rule = extractRule("/ruleWithHostHeader");
         Forwarder forwarder = new Forwarder(vertx, httpClient, rule, storage, loggingResourceManager, logAppenderRepository,
                 monitoringHandler, USER_PROFILE_PATH, null);
-        MultiMap reqHeaders = new HeadersMultiMap();
+        MultiMap reqHeaders = MultiMap.caseInsensitiveMultiMap();
         reqHeaders.add(HOST_HEADER, HOST_OLD);
         String errorMessage = forwarder.applyHeaderFunctions(logger, reqHeaders);
         Assert.assertNull(errorMessage);
@@ -105,7 +104,7 @@ public class ForwarderTest {
         Rule rule = extractRule("/ruleWithHostHeader");
         Forwarder forwarder = new Forwarder(vertx, httpClient, rule, storage, loggingResourceManager, logAppenderRepository,
                 monitoringHandler, USER_PROFILE_PATH, null);
-        MultiMap reqHeaders = new HeadersMultiMap();
+        MultiMap reqHeaders = MultiMap.caseInsensitiveMultiMap();
         reqHeaders.add(HOST_HEADER, HOST_DEFAULT);
         String errorMessage = forwarder.applyHeaderFunctions(logger, reqHeaders);
         Assert.assertNull(errorMessage);
@@ -126,7 +125,7 @@ public class ForwarderTest {
         Rule rule = extractRule("/ruleWithHostHeader");
         Forwarder forwarder = new Forwarder(vertx, httpClient, rule, storage, loggingResourceManager, logAppenderRepository,
                 monitoringHandler, USER_PROFILE_PATH, null);
-        MultiMap reqHeaders = new HeadersMultiMap();
+        MultiMap reqHeaders = MultiMap.caseInsensitiveMultiMap();
         reqHeaders.add(HOST_HEADER, HOST_NEW);
         String errorMessage = forwarder.applyHeaderFunctions(logger, reqHeaders);
         Assert.assertNull(errorMessage);
@@ -138,7 +137,7 @@ public class ForwarderTest {
         Rule rule = extractRule("/ruleWithoutHeader");
         Forwarder forwarder = new Forwarder(vertx, httpClient, rule, storage, loggingResourceManager, logAppenderRepository,
                 monitoringHandler, USER_PROFILE_PATH, null);
-        MultiMap reqHeaders = new HeadersMultiMap();
+        MultiMap reqHeaders = MultiMap.caseInsensitiveMultiMap();
         reqHeaders.add(HOST_HEADER, HOST_OLD);
         String errorMessage = forwarder.applyHeaderFunctions(logger, reqHeaders);
         Assert.assertNull(errorMessage);
@@ -150,7 +149,7 @@ public class ForwarderTest {
         Rule rule = extractRule("/ruleWithoutHeader");
         Forwarder forwarder = new Forwarder(vertx, httpClient, rule, storage, loggingResourceManager, logAppenderRepository,
                 monitoringHandler, USER_PROFILE_PATH, null);
-        MultiMap reqHeaders = new HeadersMultiMap();
+        MultiMap reqHeaders = MultiMap.caseInsensitiveMultiMap();
         reqHeaders.add(HOST_HEADER, HOST_DEFAULT);
         String errorMessage = forwarder.applyHeaderFunctions(logger, reqHeaders);
         Assert.assertNull(errorMessage);

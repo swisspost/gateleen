@@ -118,7 +118,7 @@ public interface FastFailHttpServerResponse extends HttpServerResponse {
         throw new UnsupportedOperationException(msg);
     }
 
-    default HttpServerResponse writeContinue() {
+    default Future<Void> writeContinue() {
         throw new UnsupportedOperationException(msg);
     }
 
@@ -154,7 +154,7 @@ public interface FastFailHttpServerResponse extends HttpServerResponse {
         throw new UnsupportedOperationException(msg);
     }
 
-    default int streamId() {
+    default long streamId() {
         throw new UnsupportedOperationException(msg);
     }
 
@@ -174,11 +174,19 @@ public interface FastFailHttpServerResponse extends HttpServerResponse {
         throw new UnsupportedOperationException(msg);
     }
 
-    default boolean reset(long code) {
+    default Future<Void> reset(long code) {
         throw new UnsupportedOperationException(msg);
     }
 
-    default HttpServerResponse writeCustomFrame(int type, int flags, Buffer payload) {
+    default Future<Void> reset() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<Boolean> cancel() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    default Future<Void> writeCustomFrame(int type, int flags, Buffer payload) {
         throw new UnsupportedOperationException(msg);
     }
 
@@ -237,6 +245,14 @@ public interface FastFailHttpServerResponse extends HttpServerResponse {
         throw new UnsupportedOperationException();
     }
 
+    default Future<Void> sendFile(java.nio.channels.FileChannel file, long offset, long length) {
+        throw new UnsupportedOperationException();
+    }
+
+    default Future<Void> sendFile(java.io.RandomAccessFile file, long offset, long length) {
+        throw new UnsupportedOperationException();
+    }
+
 
     default Future<HttpServerResponse> push(HttpMethod method, String host, String path, MultiMap headers) {
         throw new UnsupportedOperationException();
@@ -271,6 +287,10 @@ public interface FastFailHttpServerResponse extends HttpServerResponse {
     }
 
     default Future<HttpServerResponse> push(HttpMethod method, HostAndPort authority, String path, MultiMap headers) {
+        throw new UnsupportedOperationException();
+    }
+
+    default Future<Void> writeAltSvc(String value) {
         throw new UnsupportedOperationException();
     }
 }

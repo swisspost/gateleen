@@ -63,7 +63,7 @@ public final class DuplicateCheckHandler {
     private static void handleStorage(RedisProvider redisProvider, final String redisKey, int ttl, final Handler<Boolean> callback) {
 
         // read from storage
-        redisProvider.redis().onSuccess(redisAPI -> redisAPI.get(redisKey, reply -> {
+        redisProvider.redis().onSuccess(redisAPI -> redisAPI.get(redisKey).onComplete(reply -> {
             if (reply.failed()) {
                 log.error("get command for redisKey '{}' resulted in cause {}", redisKey, logCause(reply));
                 return;
@@ -71,14 +71,14 @@ public final class DuplicateCheckHandler {
 
             if (!DEFAULT_REDIS_ENTRY_VALUE.equals(Objects.toString(reply.result(), ""))) {
                 // save to storage
-                redisAPI.setnx(redisKey, DEFAULT_REDIS_ENTRY_VALUE, setnxReply -> {
+                redisAPI.setnx(redisKey, DEFAULT_REDIS_ENTRY_VALUE).onComplete(setnxReply -> {
                     if (setnxReply.failed()) {
                         log.error("set command for redisKey '{}' resulted in cause {}", redisKey, logCause(setnxReply));
                         return;
                     }
 
                     // set expire
-                    redisAPI.expire(ImmutableList.of(redisKey, String.valueOf(ttl)), expireReply -> {
+                    redisAPI.expire(ImmutableList.of(redisKey, String.valueOf(ttl))).onComplete(expireReply -> {
                         if (expireReply.failed()) {
                             log.error("expire command for redisKey '{}' resulted in cause {}", redisKey, logCause(expireReply));
                         }

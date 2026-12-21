@@ -173,7 +173,7 @@ public class ReducedPropagationManager {
             log.debug("Got {} expired queues to process", response.size());
             for (Response expiredQueue : response) {
                 log.debug("About to notify a consumer to process expired queue '{}'", expiredQueue);
-                vertx.eventBus().request(PROCESSOR_ADDRESS, expiredQueue.toString(), (Handler<AsyncResult<Message<JsonObject>>>) event1 -> {
+                vertx.eventBus().<JsonObject>request(PROCESSOR_ADDRESS, expiredQueue.toString()).onComplete(event1 -> {
                     if(event1.failed()){
                         log.error("Failed to process expired queue '{}'. Cause: {}", expiredQueue, event1.cause());
                         handleFailedQueueRetry(expiredQueue.toString());

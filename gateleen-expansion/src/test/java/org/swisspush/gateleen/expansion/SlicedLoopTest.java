@@ -2,7 +2,7 @@ package org.swisspush.gateleen.expansion;
 
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
-import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.internal.VertxInternal;
 import io.vertx.ext.unit.Async;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
@@ -39,13 +39,13 @@ public class SlicedLoopTest {
               @Override
               public void onEnd() {
                 context.assertEquals(Arrays.asList(1, 2, 3), processed);
-                vertx.close(closeResult -> async.complete());
+                vertx.close().onComplete(closeResult -> async.complete());
               }
 
               @Override
               public void onError(RuntimeException error) {
                 context.fail(error);
-                vertx.close(closeResult -> async.complete());
+                vertx.close().onComplete(closeResult -> async.complete());
               }
             })
         .resume();

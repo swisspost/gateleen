@@ -115,7 +115,7 @@ public class CopyResourceHandler {
             });
 
             // fire
-            selfRequest.send(asyncResult -> {
+            selfRequest.send().onComplete(asyncResult -> {
                 if (asyncResult.failed()) {
                     log.warn("stacktrace", exceptionFactory.newException(
                         "selfRequest.send() failed", asyncResult.cause()));
@@ -155,13 +155,11 @@ public class CopyResourceHandler {
                     HttpHeaderUtil.mergeHeaders(selfRequest.headers(), task.getHeaders(), task.getDestinationUri());
 
                     // writing data
-                    selfRequest.write(data);
-
                     // avoids blocking other requests
                     selfRequest.idleTimeout(DEFAULT_TIMEOUT);
 
                     // fire
-                    selfRequest.send(asyncResult -> {
+                    selfRequest.send(data).onComplete(asyncResult -> {
                         if (asyncResult.failed()) {
                             log.warn("stacktrace", exceptionFactory.newException(
                                 "selfRequest.send() failed", asyncResult.cause()));

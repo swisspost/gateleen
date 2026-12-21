@@ -34,7 +34,7 @@ public class StartQueueTimerRedisCommand implements RedisCommand {
     @Override
     public void exec(int executionCounter) {
         List<String> args = RedisUtils.toPayload(luaScriptState.getSha(), keys.size(), keys, arguments);
-        redisProvider.redis().onSuccess(redisAPI -> redisAPI.evalsha(args, event -> {
+        redisProvider.redis().onSuccess(redisAPI -> redisAPI.evalsha(args).onComplete(event -> {
             if (event.succeeded()) {
                 Integer insertCount = event.result().toInteger();
                 Boolean timerStarted = insertCount != null && insertCount > 0;

@@ -145,6 +145,16 @@ public class FastFailMultiMap implements MultiMap {
     }
 
     @Override
+    public boolean isMutable() {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    @Override
+    public MultiMap copy(boolean mutable) {
+        throw new UnsupportedOperationException(msg);
+    }
+
+    @Override
     public Iterator<Map.Entry<String, String>> iterator() {
         throw new UnsupportedOperationException( msg );
     }

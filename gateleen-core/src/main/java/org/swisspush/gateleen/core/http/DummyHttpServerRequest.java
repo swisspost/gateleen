@@ -5,7 +5,6 @@ import io.vertx.codegen.annotations.Nullable;
 import io.vertx.core.MultiMap;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.http.HttpVersion;
-import io.vertx.core.http.impl.headers.HeadersMultiMap;
 import io.vertx.core.net.HostAndPort;
 
 import javax.net.ssl.SSLPeerUnverifiedException;
@@ -78,7 +77,7 @@ public class DummyHttpServerRequest extends FastFailHttpServerRequest {
                     .semicolonIsNormalChar(semicolonIsNormalChar)
                     .build(uri());
             Map<String, List<String>> prms = queryStringDecoder.parameters();
-            params = new HeadersMultiMap();
+            params = MultiMap.caseInsensitiveMultiMap();
             if (!prms.isEmpty()) {
                 for (Map.Entry<String, List<String>> entry : prms.entrySet()) {
                     params.add(entry.getKey(), entry.getValue());

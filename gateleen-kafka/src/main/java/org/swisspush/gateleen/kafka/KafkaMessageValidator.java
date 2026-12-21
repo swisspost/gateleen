@@ -66,12 +66,11 @@ public class KafkaMessageValidator {
 
         String topic = kafkaProducerRecords.get(0).topic();
 
-        @SuppressWarnings("rawtypes") //https://github.com/eclipse-vertx/vert.x/issues/2627
-        List<Future> futures = kafkaProducerRecords.stream()
+        List<Future<ValidationResult>> futures = kafkaProducerRecords.stream()
                 .map(message -> validator.validateWithSchemaLocation(schemaLocation, Buffer.buffer(message.value()), log))
                 .collect(toList());
 
-        return CompositeFuture.all(futures).compose(compositeFuture -> {
+        return Future.all(futures).compose(compositeFuture -> {
             for (Object o : compositeFuture.list()) {
                 if (((ValidationResult) o).getValidationStatus() != ValidationStatus.VALIDATED_POSITIV) {
                     incrementValidationFailCount(topic);
