@@ -151,7 +151,7 @@ public class StorageForwarder extends AbstractForwarder {
         Timer.Sample finalTimerSample = timerSample;
 
         ctx.request().endHandler(event ->
-                eventBus.request(address, requestBuffer, new DeliveryOptions().setSendTimeout(10000),
+                eventBus.request(address, requestBuffer, new DeliveryOptions().setSendTimeout(rule.getStorageTimeout()),
                         (Handler<AsyncResult<Message<Buffer>>>) result -> {
                             HttpServerResponse response = ctx.response();
                             if (monitoringHandler != null) {

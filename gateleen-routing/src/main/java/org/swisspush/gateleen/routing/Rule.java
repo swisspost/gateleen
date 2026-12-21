@@ -15,6 +15,11 @@ public class Rule {
     public static final String CONNECTION_POOL_SIZE_PROPERTY_NAME = "connectionPoolSize";
     public static final String MAX_WAIT_QUEUE_SIZE_PROPERTY_NAME = "maxWaitQueueSize";
     public static final String CONNECTION_TIMEOUT_SEC_PROPERTY_NAME = "timeout";
+    public static final String STORAGE_TIMEOUT_SEC_PROPERTY_NAME = "storageTimeout";
+    public static final int STORAGE_TIMEOUT_SEC_DEFAULT_VALUE = 10;
+    public static final int STORAGE_TIMEOUT_SEC_MIN_VALUE = 1;
+    // largest number of seconds that still fits into an int when converted to milliseconds
+    public static final int STORAGE_TIMEOUT_SEC_MAX_VALUE = Integer.MAX_VALUE / 1000;
     public static final int CONNECTION_POOL_SIZE_DEFAULT_VALUE = 50;
     public static final int MAX_WAIT_QUEUE_SIZE_DEFAULT_VALUE = -1;
     public static final int CONNECTION_TIMEOUT_SEC_DEFAULT_VALUE = 30;
@@ -36,6 +41,7 @@ public class Rule {
     private String urlPattern;
     private Pattern headersFilterPattern;
     private int timeout;
+    private int storageTimeout = STORAGE_TIMEOUT_SEC_DEFAULT_VALUE * 1000;
     private String oAuthId;
     private String basicAuthUsername;
     private String basicAuthPassword;
@@ -199,6 +205,17 @@ public class Rule {
 
     public void setTimeout(int timeout) {
         this.timeout = timeout;
+    }
+
+    /**
+     * @return the timeout in milliseconds to wait for the reply of the storage (storage routing only)
+     */
+    public int getStorageTimeout() {
+        return storageTimeout;
+    }
+
+    public void setStorageTimeout(int storageTimeout) {
+        this.storageTimeout = storageTimeout;
     }
 
     public String getOAuthId() {

@@ -82,6 +82,13 @@ public class RuleFactory {
             }
 
             ruleObj.setTimeout(1000 * rule.getInteger(Rule.CONNECTION_TIMEOUT_SEC_PROPERTY_NAME, Rule.CONNECTION_TIMEOUT_SEC_DEFAULT_VALUE));
+            int storageTimeoutSec = rule.getInteger(Rule.STORAGE_TIMEOUT_SEC_PROPERTY_NAME, Rule.STORAGE_TIMEOUT_SEC_DEFAULT_VALUE);
+            if (storageTimeoutSec < Rule.STORAGE_TIMEOUT_SEC_MIN_VALUE || storageTimeoutSec > Rule.STORAGE_TIMEOUT_SEC_MAX_VALUE) {
+                throw new ValidationException("Property '" + Rule.STORAGE_TIMEOUT_SEC_PROPERTY_NAME + "' must be between "
+                        + Rule.STORAGE_TIMEOUT_SEC_MIN_VALUE + " and " + Rule.STORAGE_TIMEOUT_SEC_MAX_VALUE
+                        + " seconds but was " + storageTimeoutSec + " (url pattern: " + urlPattern + ")");
+            }
+            ruleObj.setStorageTimeout(1000 * storageTimeoutSec);
             ruleObj.setKeepAliveTimeout(rule.getInteger("keepAliveTimeout", HttpClientOptions.DEFAULT_KEEP_ALIVE_TIMEOUT));
             ruleObj.setPoolSize(rule.getInteger(Rule.CONNECTION_POOL_SIZE_PROPERTY_NAME, Rule.CONNECTION_POOL_SIZE_DEFAULT_VALUE));
 
@@ -124,6 +131,10 @@ public class RuleFactory {
             }
 
             setStorage(ruleObj, rule, path);
+            if (rule.containsKey(Rule.STORAGE_TIMEOUT_SEC_PROPERTY_NAME) && ruleObj.getStorage() == null) {
+                log.warn("Property '{}' has no effect on rules without 'storage' (url pattern: {})",
+                        Rule.STORAGE_TIMEOUT_SEC_PROPERTY_NAME, urlPattern);
+            }
             setTranslateStatus(ruleObj, rule);
             setStaticHeaders(ruleObj, rule);
             setProxyOptions(ruleObj, rule);
