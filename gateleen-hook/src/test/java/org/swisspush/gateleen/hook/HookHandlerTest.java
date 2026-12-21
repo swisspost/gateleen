@@ -641,6 +641,40 @@ public class HookHandlerTest {
     }
 
     @Test
+    public void staticRouteHonorsExplicitExpirationHeader(TestContext context) {
+        String uri = "/gateleen/example/_hooks/route";
+        String storageKey = HOOK_ROOT_URI + "registrations/routes/+gateleen+example+_hooks+route";
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap().set(ExpiryCheckHandler.EXPIRE_AFTER_HEADER, "42");
+        int[] status = new int[1];
+        String[] message = new String[1];
+        Buffer payload = new JsonObject().put("destination", "http://localhost:8080/target").put("static", true).toBuffer();
+
+        DateTime before = DateTime.now();
+        when(routingContext.request()).thenReturn(createSimpleRequest(PUT, uri, headers, payload, status, message));
+        hookHandler.handle(routingContext);
+        DateTime after = DateTime.now();
+
+        context.assertEquals(200, status[0]);
+        context.assertEquals("42", headers.get(ExpiryCheckHandler.EXPIRE_AFTER_HEADER));
+
+        JsonObject stored = new JsonObject(storage.getMockData().get(storageKey));
+        context.assertTrue(stored.getJsonObject("hook").getBoolean("static"));
+        DateTime storedExpiration = ExpiryCheckHandler.parseDateTime(stored.getString("expirationTime"));
+        assertExpirationAround42Seconds(context, storedExpiration, before, after);
+
+        await().atMost(2, TimeUnit.SECONDS).until(() -> hookHandler.routeRepository.getRoutes().containsKey("/gateleen/example"));
+        HttpHook routeHook = hookHandler.routeRepository.getRoutes().get("/gateleen/example").getHook();
+        context.assertTrue(routeHook.getExpirationTime().isPresent());
+        assertExpirationAround42Seconds(context, routeHook.getExpirationTime().get(), before, after);
+    }
+
+    private static void assertExpirationAround42Seconds(TestContext context, DateTime expiration, DateTime before, DateTime after) {
+        // the stored expiration string has millisecond precision, so allow for a small tolerance
+        context.assertFalse(expiration.isBefore(before.plusSeconds(42).minusSeconds(1)), "Expiration " + expiration + " is too early");
+        context.assertFalse(expiration.isAfter(after.plusSeconds(42).plusSeconds(1)), "Expiration " + expiration + " is too late");
+    }
+
+    @Test
     public void nonStaticListenerPreservesExpirationHeader(TestContext context) {
         String uri = "/gateleen/example/_hooks/listeners/http/service/dynamic-listener";
         String storageKey = HOOK_ROOT_URI + "registrations/listeners/http+service+dynamic-listener+gateleen+example";
