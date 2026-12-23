@@ -1,45 +1,64 @@
 # gateleen-core
 
-## Storage
-### Resource expiration
-Using the _X-Expire-After_ request header, the expiration of a resource can be defined.
+Core provides HTTP utilities, in-process requests, Redis locks, resource storage, configuration observers and logging helpers shared by other modules. The [playground](../gateleen-playground/README_playground.md) connects [EventBusResourceStorage](src/main/java/org/swisspush/gateleen/core/storage/EventBusResourceStorage.java) to the main REST storage address. See [ResourceStorage](src/main/java/org/swisspush/gateleen/core/storage/ResourceStorage.java) for the Java operations and [HttpResourceStorage](src/main/java/org/swisspush/gateleen/core/storage/HttpResourceStorage.java) for the HTTP adapter.
 
-#### Creating resources
-To define the expiration of a resource, add the _X-Expire-After_ request header to the PUT request.
-> X-Expire-After: \<seconds\>
+## Copy a document and let the copy expire
 
-| header value | Description |
-|:------------:| :-----------|
-| -1 | The resource never expires |
-| 0 | The resource expires immediately |
-| \> 0 | The resource will expire in the configured amount of seconds |
+Use the [running playground](../README.md#run-the-playground). Create one document, copy it and read the result.
 
-> <font color="blue">Information: </font> When no _X-Expire-After_ request header is provided, the resource will **never** expire
+```sh
+base=http://localhost:7012/playground
+curl -i -X PUT -H 'Content-Type: application/json' -d '{"title":"Dune"}' "$base/learn/books/1"
+curl -i -H 'Content-Type: application/json' "$base/server/v1/copy" \
+  -d '{"source":"/playground/learn/books/1","destination":"/playground/learn/preview/1","staticHeaders":{"x-expire-after":"30"}}'
+curl -i "$base/learn/preview/1"
+```
 
-#### Consuming resources
-To consume (GET) resources, the client doesn't have to provide any parameters.
-When a resource is expired, it will no longer be returned and a **404 Not Found** error will be returned instead.
+Expect 200 and the same book at the destination. After 30 seconds, repeat the last GET. The preview should return 404 while the original remains available. [CopyResourceHandler](src/main/java/org/swisspush/gateleen/core/resource/CopyResourceHandler.java) expects individual resources. Collection paths ending in `/` produce 400 and a missing source produces 404. See [CopyResourceTest](../gateleen-test/src/test/java/org/swisspush/gateleen/core/resource/CopyResourceTest.java) for inherited and static headers.
 
-## CORS Handling
-To enable the headers for Cross-Origin Resource Sharing (CORS) requests, you have to set the following property:
-> org.swisspush.gateleen.addcorsheaders=true
+| `X-Expire-After` on PUT | Result |
+| --- | --- |
+| Omitted or `-1` | No expiry |
+| `0` | Immediately expired |
+| Positive integer | Lifetime in seconds |
+| Fractional or nonnumeric | 400, as exercised by [ExpirationTest](../gateleen-test/src/test/java/org/swisspush/gateleen/core/storage/ExpirationTest.java) |
 
-See [CORSHandler](src/main/java/org/swisspush/gateleen/core/cors/CORSHandler.java) for more information
+A GET needs no expiry header. For expiry of pending work, use [queue expiry](../gateleen-queue/README_queue.md).
 
-## Logging
-Besides the logging functionality provided by the [logging](../gateleen-logging/README_logging.md) module, the core module
-provides a logging utility called [RequestLogger](src/main/java/org/swisspush/gateleen/core/logging/RequestLogger.java).
- 
-The _RequestLogger_ can be used to log the payload of requests which are handled by special handlers and therefore
-will not be forwarded by the forwarder classes where the logging happens.
+## Cross-origin requests
 
-To use the _RequestLogger_ simply call
+[CORSHandler](src/main/java/org/swisspush/gateleen/core/cors/CORSHandler.java) responds to OPTIONS and can add CORS headers. To try it locally, place `-Dorg.swisspush.gateleen.addcorsheaders=true` before `-jar` when starting the playground. Send an `Origin` header and inspect `Access-Control-Allow-Origin`. The handler reflects the supplied origin and allows credentials. Review that behavior before exposing the server. See [CORSTest](../gateleen-test/src/test/java/org/swisspush/gateleen/core/cors/CORSTest.java).
+
+## Send an event to a Vert.x consumer
+
+[EventBusHandler](src/main/java/org/swisspush/gateleen/core/event/EventBusHandler.java) maps `/playground/server/event/v1/channels/learn` to the event bus address `event/channels/learn`. For example, start a consumer in the application, then publish this request.
+
+```sh
+curl -i -H 'Content-Type: application/json' -d '{"title":"Emma"}' \
+  http://localhost:7012/playground/server/event/v1/channels/learn
+```
+
+The default POST publishes a message with URI, method, header pairs and payload and returns 202. The payload is a JSON object for `application/json`, a string for `text/*` and a Base64 string otherwise. A reply uses the same structure without the URI. The response does not confirm that a consumer received the event. GET or `X-Sync: true` uses request/reply with a 20-second timeout. A failed request/reply returns 504. For a working browser consumer, use the [hook demo](../gateleen-hook-ts/README.md).
+
+## Change a property at runtime
+
+In a custom application, [PropertyHandler](src/main/java/org/swisspush/gateleen/core/property/PropertyHandler.java) maps a PUT body field to a property in a shared map. Configure the handler on the [RunConfig](../gateleen-runconfig/README_runconfig.md) builder. The stock playground leaves this optional handler out.
+
 ```java
+PropertyHandler properties = new PropertyHandler("/playground/server", props);
+properties.addProperty("/settings/library", "branch", "library.branch");
+```
+
+A PUT to `/playground/server/settings/library` with `{"branch":"east"}` updates `library.branch` and refreshes registered components. An unrecognized field can still return 200 without changing the property. See [PropertyHandlerTest](../gateleen-test/src/test/java/org/swisspush/gateleen/core/property/PropertyHandlerTest.java).
+
+## Log a request handled before routing
+
+Create a [RequestLoggingConsumer](../gateleen-logging/src/main/java/org/swisspush/gateleen/logging/RequestLoggingConsumer.java) once during initialization with the same manager and appender repository used by [logging](../gateleen-logging/README_logging.md). A custom handler can then send the status and payload via [RequestLogger](src/main/java/org/swisspush/gateleen/core/logging/RequestLogger.java).
+
+```java
+new RequestLoggingConsumer(vertx, loggingResourceManager, logAppenderRepository);
+// In the handler, when the status and body are known
 RequestLogger.logRequest(vertx.eventBus(), request, status, buffer);
 ```
 
-The _RequestLogger_ uses the event bus to send the log entries to the logging module. Therefore, you have to instantiate the [RequestLoggingConsumer](../gateleen-logging/src/main/java/org/swisspush/gateleen/logging/RequestLoggingConsumer.java) by calling
-
-```java
-RequestLoggingConsumer requestLoggingConsumer = new RequestLoggingConsumer(vertx, loggingResourceManager);
-```
+For code that sends a second request through the gateway, see [LocalHttpClient](src/main/java/org/swisspush/gateleen/core/http/LocalHttpClient.java) and the routing context in [Server](../gateleen-playground/src/main/java/org/swisspush/gateleen/playground/Server.java). Ensure the new URI or headers prevent the same handler from triggering indefinitely.

@@ -1,104 +1,34 @@
 # gateleen-merge
-This feature allows you to perform a GET requests over multiple collections and return the merged content of the request transparently, without the need or the knowledge of the underlying collections (hidden). 
 
-## Usage
-Add a new rule to the rules for the static routing. This rule has to be designed as described in the following example. 
+Expose one read path over multiple collections. [MergeHandler](src/main/java/org/swisspush/gateleen/merge/MergeHandler.java) discovers the sources from a parent collection, requests the matching path in each source and combines the results.
+
+## Try the integration example
+
+The [test server](../gateleen-test/src/test/java/org/swisspush/gateleen/AbstractTest.java) includes this handler. The stock playground omits it. With the playground stopped, the reactor installed and **disposable Redis** running, use `mvn test -PnonUiIntegrationTests -Dtest=TestMergeHandler` at the repository root. [The fixture clears Redis](../gateleen-test/README_test.md).
+
+In an application, register `.mergeHandler(mergeHandler)` on [RunConfig](../gateleen-runconfig/README_runconfig.md) after creating the handler. Requests reach merge after expansion and delta, before final routing. Insert a rule like this before the storage fallback, preserving your other routes.
+
 ```json
-"/gateleen/data/(.*)" : {
-    "path": "data/$1",
-    "staticHeaders": {
-        "x-merge-collections": "/gateleen/masterdata/parent/"
-    }
-}
-```
-| Property          | Description                              | 
-|:----------------- | :--------------------------------------- |
-| path                | During a merge request the collection mentioned in the header x-merge-collections will be requested and returns a list of all collections contained in it. Then new requests will be created based on the retrieved collections. At this moment the path will be added to this requests. |
-| x-merge-collections | The path where the MergeHandler will be looking for collections to create a merge request. | 
-
-> <font color="skyblue">Information: </font>**404 NOT FOUND** is only returned if nothing is found in any of the given routes / sources.
-
-
- ### Guidelines 
- > <font color="orange">Attention: </font>Using this feature requires a bit of attentiveness.<br>This guidelines are based on the functionality of the used features and not on the Limitation of the MergeHandler.
-
-1) Be aware that the endpoint of the rule in the static routes has to be equal the _path_ property. 
-
- ```json
-"/gateleen/same/(.*)" : {
-    "path": "same/$1",
-    "staticHeaders": {
-        "x-merge-collections": "/gateleen/masterdata/parent/"
-    }
-}
-```
-
-The reason for this lies in the functionality of the expansion feature. 
-E.g. 
-Rule: 
-```json
-"/gateleen/notsame/(.*)" : {
-    "path": "same/$1",
-    "staticHeaders": {
-        "x-merge-collections": "/gateleen/masterdata/parent/"
-    }
-}
-```
-
-Now a request will return an array where the fieldname of the array does not match the name of the requested collection. This may not be a problem, if you only directly request elements, but as soon as you use features like the ExpansionHandler (_?expand=x_), you will encounter problems.
-```code
-GET /gateleen/notsame/
 {
-    "same" : [
-        ...
+  "/playground/server/data/(.*)": {
+    "path": "/data/$1",
+    "headers": [
+      {"header": "x-merge-collections", "value": "/playground/server/masterdata/parent/"}
     ]
-}
-``` 
-
-2) Be aware of the order of the Handler. Make sure that you put the **MergeHandler** directly before the **Router**. Mainly it should always be after **ExpansionHandler** and **DeltaHandler**.  
-
-## Example
-Here you can see the benefits of the MergeHandler.
- 
-**Rule**
-```json
-"/gateleen/data/(.*)" : {
-    "path": "data/$1",
-    "staticHeaders": {
-        "x-merge-collections": "/gateleen/masterdata/parent/"
-    }
+  }
 }
 ```
 
-Let’s assume that in the collection _/gateleen/masterdata/parent/_ are two other collections (this may also be listed routes):
-```json
-/gateleen/masterdata/parent/collection1/
-/gateleen/masterdata/parent/collection2/
-```
+The header identifies the parent to list. Its children can be storage collections or routed paths. The rewritten path is appended under each child. Only GET requests carrying the header are merged; other methods pass through to the router unchanged. Keep the public collection name aligned with the rewritten path so expansion can find the expected JSON field.
 
-### Targeted request
-```code
-GET /gateleen/data/collection/122
-	MergeHandler
-	GET /gateleen/masterdata/parent/collection1/data/collection/123 => 404
-	GET /gateleen/masterdata/parent/collection2/data/collection/122 => 200
-```
+## Follow a lookup
 
-You will get the content of the resource _122_.
- 
-### Collection request
-```code
-GET /gateleen/data/collection/
- 	MergeHandler
- 	GET /gateleen/masterdata/parent/collection1/data/collection => 200
- 	GET /gateleen/masterdata/parent/collection2/data/collection => 200
-     =>
-         { 
-         	"collection": [ 
-         		"122", 
-         		"123" 
-         	] 
-         }
-```         
- You will get a merged result of the requests made on the given collections, without even knowing, that more than  one collection is involved.
- 
+Suppose the parent lists `north/` and `south/`. North contains `data/books/122` and south contains `data/books/123`.
+
+| GET under `/playground/server/` | Expected result |
+| --- | --- |
+| `data/books/` | Combined listing such as `{"books":["122","123"]}` |
+| `data/books/122` | Book 122 from north, even though south returns 404 |
+| `data/books/999` | 404 when no source has the book |
+
+Avoid using the same name for a resource in one source and a collection in another. This ambiguity produces 500. [TestMergeHandler](../gateleen-test/src/test/java/org/swisspush/gateleen/merge/TestMergeHandler.java) covers direct, collection, expanded and dynamically routed reads.

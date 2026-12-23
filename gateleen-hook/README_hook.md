@@ -1,372 +1,99 @@
 # gateleen-hook
 
-This feature allows you to set either dynamical generated routes or listeners called hooks to a specific resource or a collection.
- 
-Two types of this hooks exists:
-* routes
-* listeners
+A **route** forwards matching traffic to another destination. A **listener** queues a copy while the original request continues. A path can have one route and multiple listeners with distinct IDs. For live browser updates, try the [TypeScript](../gateleen-hook-ts/README.md) or [AngularJS](../gateleen-hook-js/README_hook-js.md) demo first.
 
-## General configuration
-During the instantiation of the [HookHandler](src/main/java/org/swisspush/gateleen/hook/HookHandler.java) you have the possibility to specify the collection where your hooks will be saved in the storage. To do so, you have to set the parameter _hookRootUri_ in the constructor.
+## Copy a write with a listener
 
-## Schema validation
-Adding hooks requires a validation against a schema to be positive. Check the schema [gateleen_hooking_schema_hook](src/main/resources/gateleen_hooking_schema_hook) 
+Start the [playground](../gateleen-playground/README_playground.md). Register a listener on `/playground/learn/source` and write one child. Use separate source and destination paths to prevent a loop.
 
-## Route - Hooks
-> <font color="orange"><b>Attention:</b> </font>A route directs all communication from a specific resource to another destination. Per resource may only exist one route a time.
-
-### Usage
-> <font color="skyblue"><b>Information:</b> </font>The suffix _**/_hooks/route**_ always indicates a route registration. The HookHandler will use this suffix to identify either a registration or an unregistration of a route hook.
-
-**Payload**
-
-| Property           | Required | Description                                                                                                                                                                                                                                                                                                                                                                                               | 
-|:-------------------| :------: |:----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------| 
-| destination        | yes | A valid URL (absolute) where the requests should be redirected to.                                                                                                                                                                                                                                                                                                                                        |
-| methods            | no  | An array of valid HTTP methods (PUT, GET, DELETE, ...) to define for which requests the redirection should be performed. As a default all requests will be redirected.                                                                                                                                                                                                                                    |
-| *expireAfter*      | no  | *DEPRECATED - Hooks don't manipulate or set the x-expire-after header any more. Use HeaderFunctions instead*                                                                                                                                                                                                                                                                                              |
-| staticHeaders      | no  | (*deprecated - use headers*) This property allows you to set static headers passed down to every request. The defined static headers will overwrite given ones!                                                                                                                                                                                                                                           |
-| headers            | no  | array of request header manipulations: set, remove, complete (set-if-absent) and override (set-if-present)                                                                                                                                                                                                                                                                                                |
-| headersFilter      | no  | A regular expression to define which requests headers must be present for the route to be used. Each request header entry is validated in the format `<KEY>: <VALUE>`, so you are able to filter for request header names and values.                                                                                                                                                                     |
-| fullUrl            | no  | Default: false <br><br> When `false`, the path suffix after the hooked resource is appended to the destination URL. When `true`, requests are forwarded to the exact destination URL without appending any path suffix. <br><br> Example with `fullUrl: false` (default): <br> hooked url = `/gateleen/example` <br> request = `/gateleen/example/sub/path` <br> destination = `http://target/api` <br> result = `http://target/api/sub/path` <br><br> Example with `fullUrl: true`: <br> hooked url = `/gateleen/example` <br> request = `/gateleen/example/sub/path` <br> destination = `http://target/api` <br> result = `http://target/api` |
-| collection         | no  | This property specifies if the given URL is a resource or a collection. If this property is not set, the default is true (collection).                                                                                                                                                                                                                                                                    |
-| listable           | no  | This property specifies if a route is listed if a GET is performed on its parent or not. The default is false or set by the value passed during the initialization.                                                                                                                                                                                                                                       | 
-| translateStatus    | no  | This property defines a mapping to translate http respond status values.                                                                                                                                                                                                                                                                                                                                  | 
-| connectionPoolSize | no  | This property defines the max number of TCP connections which will be open in parallel to the destination system (Default 50)                                                                                                                                                                                                                                                                             | 
-| maxWaitQueueSize   | no  | This property defines the max number of requests allowed in the wait queue of the connection pool to the destination. If set to 0 then new incoming requests are rejected immediately if the pool is full (max connectionPoolSize reached), otherwise the requests are queued until the maxWaitQueueSize is reached and dispatched once connections in the pool become available. (Default -1, unbounded) | 
-| timeout            | no  | This property defines the request timeout in seconds (Default 30 seconds) applied to requests established over the route                                                                                                                                                                                                                                                                                  |
-> <font color="orange"><b>Attention:</b> </font>A route has a default expiration time of **1 hour**. After this time the route will expire and be removed from the storage, as well as the HookHandler.<br />
-To update / refresh a route, simply perform another registration.<br />
-To change the expiration time of a route, just pass a _X-Expire-After_ header with the registration PUT request. 
-
-
-
-#### Add a route
-```json
-PUT /<url>/<resource>/_hooks/route
-{
-    "destination": "http://<url>/<target>",
-    "methods": [],
-    "headersFilter": "x-foo: (A|B)"
-}
-```
-#### Remove a route
-```json
-DELETE /<url>/<resource>/_hooks/route
+```sh
+base=http://localhost:7012/playground
+listener="$base/learn/source/_hooks/listeners/http/learn-copy"
+curl -i -X PUT -H 'Content-Type: application/json' -H 'X-Expire-After: 300' \
+  -d '{"destination":"/playground/learn/copies","methods":["PUT"],"type":"after"}' "$listener"
+curl -i -X PUT -H 'Content-Type: application/json' -d '{"title":"Emma"}' "$base/learn/source/2"
+curl -i "$base/learn/source/2"
+curl -i "$base/learn/copies/2"
 ```
 
+The original should be readable immediately. The copy can arrive later because delivery uses a [queue](../gateleen-queue/README_queue.md). Retry the last GET if necessary. `after` schedules the copy only after a 2xx result. The default `before` schedules it before the original completes.
 
-#### Example:
-The following example will show you, how to set a route for a specific resource / collection. 
+To inspect and then remove the registration, use the same listener ID.
 
-> <font color="green"><b>Assumption:</b> </font>We’d like to set a dynamic route for the resource _/gateleen/example/resource_. The target destination should be _/gateleen/example/othertarget_. 
-
-To do so, we have to perform the following steps:
-
-
-##### Register the route hook.
-```json
-PUT http://myserver:7012/gateleen/example/resource/_hooks/route
-{
-    "destination": "http://myserver:7012/gateleen/example/othertarget",
-    "methods": []
-}
-```
- 
-
-##### Use the hook
-```json
-DELETE http://myserver:7012/gateleen/example/resource/anExample
+```sh
+curl -sS "$base/server/hooks/v1/registrations/listeners?q=copies"
+curl -i -X DELETE "$listener"
 ```
 
-This request will be rerouted to:
-```json
-DELETE http://myserver:7012/gateleen/example/othertarget/anExample
+The copy already written remains in storage. A new PUT to the source should no longer update it.
+
+## Route a request
+
+Here a temporary route sends a GET through a local HTTP destination. Use an absolute HTTP or HTTPS URL including a path. This example reuses the source document created above.
+
+```sh
+route="$base/learn/alias/_hooks/route"
+curl -i -X PUT -H 'Content-Type: application/json' -H 'X-Expire-After: 300' \
+  -d '{"destination":"http://localhost:7012/playground/learn/source","methods":["GET"],"listable":true}' "$route"
+curl -i "$base/learn/alias/2"
+curl -sS "$base/server/hooks/v1/registrations/routes/?q=source"
+curl -i -X DELETE "$route"
 ```
 
-##### Deleting the hook
-```json
- DELETE http://myserver:7012/gateleen/example/resource/_hooks/route
-```
+The GET targets `/playground/learn/source/2`. After removal the alias falls back to ordinary routing. See [RouteTest](../gateleen-test/src/test/java/org/swisspush/gateleen/hook/RouteTest.java) and [RouteListingTest](../gateleen-test/src/test/java/org/swisspush/gateleen/hook/RouteListingTest.java) for route matching and parent listings.
 
+### Route with fullUrl
 
-#### Create a listable route
-Normally a created rout will not be listed, if their parent collection is requested. 
-```json
- PUT http://myserver:7012/gateleen/example/resource/_hooks/route
- {
-     "destination": "http://myserver:7012/gateleen/example/othertarget"
-}
-```
-The request will lead to a 404.
-```json
-GET http://myserver:7012/gateleen/example/
-```
+Both kinds of hook append the remaining request path by default. If the hook is on `/learn/alias` and the request ends in `/alias/2`, the destination receives the suffix `/2`. Set `fullUrl` to true to use the destination as given, for example when every notification should go to the same endpoint.
 
-In order to be able to list one or more routes, we have to tell the HookHandler, that we wish the rout to be listable. 
+![Requests with and without suffix forwarding](docs/fullUrl.svg)
 
-```json
- PUT http://myserver:7012/gateleen/example/resource/_hooks/route
- {
-     "destination": "http://myserver:7012/gateleen/example/othertarget",
-     "methods": [],
-     "listable" : true,
-     "collection" : true
- }
-```
-Now the request will lead to:
-```json
-GET http://myserver:7012/gateleen/example/
-{
-    "example" : [
-	    "resource"
-    ]
-}
-```
+## Registration reference
 
+The registration URI is `<path>/_hooks/route` for a route and `<path>/_hooks/listeners/http/<id>` for a listener. PUT the [hook definition](src/main/resources/gateleen_hooking_schema_hook) to the registration URI again to update or refresh it. DELETE that URI to remove it. A definition that fails the schema, for example with an unknown field, is rejected with 400. A listener destination inside the hooked subtree is also rejected. [HookHandler](src/main/java/org/swisspush/gateleen/hook/HookHandler.java) uses a default registration lifetime of **one hour** for both types. The `X-Expire-After` header on the registration sets its lifetime in seconds.
 
-#### Route with fullUrl
-By default, when a request matches a route, the path suffix after the hooked resource is appended to the destination URL. Setting `fullUrl: true` changes this behavior to forward requests to the exact destination URL without any path suffix.
+| Setting | Behavior |
+| --- | --- |
+| `destination` | Required. Use a local path for listener delivery or an absolute URL for the route above. |
+| `methods` | Restrict matching to OPTIONS, GET, HEAD, POST, PUT, DELETE or PATCH. Omission leaves methods unrestricted. |
+| `headersFilter` | Regex against request header entries in `name: value` form, for example `x-foo: (A\|B)` |
+| `headers` | Apply [header functions](../gateleen-routing/README_routing.md). Use a null value to remove a header, `complete` to fill a missing value or `override` for an existing value. For example, `{"header":"X-Expire-After","value":"3600","mode":"complete"}` gives forwarded requests a storage lifetime. Do not combine with deprecated `staticHeaders`. |
+| `fullUrl` | Default false. Controls suffix forwarding. |
+| `collection`, `listable` | A route represents a collection by default. An omitted `listable` takes the `listableRoutes` argument of the HookHandler constructor. The playground passes false, so its routes are unlisted. Use `listable: true` to expose the route in its parent listing. |
+| `translateStatus` | Map route response codes, for example `{"404":204}`. |
+| `connectionPoolSize`, `maxWaitQueueSize`, `timeout` | Route defaults are 50 connections, an unbounded wait queue (-1) and 30 seconds. A zero wait queue rejects requests when the pool is full. |
+| `proxyOptions` | Supply `host` and `port` for a route proxy. Supported types are HTTP, SOCKS4 and SOCKS5. |
 
-This is particularly useful when integrating with external APIs that expect requests at a specific endpoint regardless of the original request path.
+### Listener delivery
 
-##### Default behavior (fullUrl: false)
-```json
-PUT http://myserver:7012/gateleen/proxy/api/_hooks/route
-{
-    "destination": "https://external-api.example.com/v1/endpoint",
-    "methods": ["POST"]
-}
-```
-A request to `http://myserver:7012/gateleen/proxy/api/sub/path` will be forwarded to:
-`https://external-api.example.com/v1/endpoint/sub/path`
+Use `filter` for a subresource regex and `type` for before or after delivery. The queue defaults to `listener-hook-<id>` unless the processed headers supply `x-queue`. `queueExpireAfter` sets a default queued lifetime in seconds if `X-Queue-Expire-After` is absent. The legacy body field `expireAfter` is deprecated and ignored. Use a header function for `X-Expire-After` instead. Registration lifetime and queued lifetime are independent.
 
-##### With fullUrl: true
-```json
-PUT http://myserver:7012/gateleen/proxy/api/_hooks/route
-{
-    "destination": "https://external-api.example.com/v1/endpoint",
-    "methods": ["POST"],
-    "fullUrl": true
-}
-```
-A request to `http://myserver:7012/gateleen/proxy/api/sub/path` will be forwarded to:
-`https://external-api.example.com/v1/endpoint`
+By default the complete request is queued. Add a `queueingStrategy` object to reduce traffic.
 
-## Listener - Hooks
-> <font color="orange"><b>Attention:</b> </font>A listener registers an additional destination for a resource, which also will get a copy of the original request. You may registers as many listeners per resource as you wish. Requests forwarded to a listener are always enqueued and delivered as soon as the target destination is available.  
+| Value | Effect |
+| --- | --- |
+| `{"type":"discardPayload"}` | Drop the body and reset a supplied content length to zero |
+| `{"type":"reducedPropagation","intervalMs":60000}` | Coalesce changes over a one-minute interval and omit the payload. Consumers can fetch the latest state. Without `intervalMs` the default strategy is used. |
 
-### Usage
-> <font color="skyblue"><b>Information:</b> </font>The suffix _**/_hooks/listeners/http/\<id\>**_ always indicates a route registration. The HookHandler will use this suffix to identify either a registration or an unregistration of a listener hook.
+See [HookQueueingStrategiesTest](../gateleen-test/src/test/java/org/swisspush/gateleen/hook/HookQueueingStrategiesTest.java) and [ListenerTest](../gateleen-test/src/test/java/org/swisspush/gateleen/hook/ListenerTest.java). A custom application using reduced propagation needs a manager and expired-queue processing as wired in [Server](../gateleen-playground/src/main/java/org/swisspush/gateleen/playground/Server.java).
 
-**Payload**
+### Limit the listener queue
 
-| Property          | Required | Description                              | 
-|:----------------- | :------: | :--------------------------------------- | 
-| destination       | yes | A valid URL (relative) where the requests should be redirected to. |
-| methods           | no  | An array of HTTP methods (namely: GET, HEAD, PUT, POST, DELETE, OPTIONS and PATCH) to define for which requests the redirection should be performed. As a default all requests will be redirected. Requests with not whitelisted methods will not be redirected and get dropped instead. |
-| *expireAfter*     | no  | *DEPRECATED - Hooks don't manipulate or set the x-expire-after header any more. Use HeaderFunctions instead* |
-| queueExpireAfter  | no  | A copied and forwarded request to a listener is always putted into a queue. To ensure to have an expiration time for each request within the given listener queue, you can set a default value (in seconds) with this property. This way you can prevent a queue overflow. The property will only be used for requests, which doesn’t have a _x-queue-expire-after_ header. |
-| staticHeaders     | no  | (*deprecated - use headers*) This property allows you to set static headers passed down to every request. The defined static headers will overwrite given ones! |
-| headers           | no  | array of request header manipulations: set, remove, complete (set-if-absent) and override (set-if-present)|
-| headersFilter     | no  | A regular expression to define which requests headers must be present for the listener to be used. Each request header entry is validated in the format `<KEY>: <VALUE>`, so you are able to filter for request header names and values.|
-| filter            | no  | This property allows you to refine the requests with a regular expression, which you want to receive for the given destination. |
-| type              | no  | Default: before <br> This property allows you to set, if the request to a listener will be sent before or after the original request was performed.<br /> <br /> The valid settings are: <br /> after => request will be forwarded to listener after the original request was performed <br /><br />before => (default) request will be forwarded to a listener before the original request was performed <br /> <br /> This can be useful if you want to use your listeners with the delegate feature and expect a request to be already executed as soon as you execute a delegate. |  
-| fullUrl           | no  | Default: false <br><br> When `false`, the path suffix after the hooked resource is appended to the destination URL. When `true`, requests are forwarded to the exact destination URL without appending any path suffix. |
-| queueingStrategy  | no  | Default: DefaultQueueingStrategy <br> <br /> Configures the 'queueing' behaviour of the HookHandler. See chapter _QueueingStrategy_ for detailed information. |
-                                                 
-> <font color="orange"><b>Attention:</b> </font>A listener has a default expiration time of **30 seconds**. After this time the listener will expire and be removed from the storage, as well as the HookHandler.<br />
-To update / refresh a listener, simply perform another registration.<br />
-To change the expiration time of a listener, just pass a _X-Expire-After_ header with the registration PUT request. 
- 
-#### Add a listener
-```json
-PUT http://myserver:7012/gateleen/from/services/_hooks/listeners/http/myexample
-{
-    "methods": [
-        "PUT"
-    ],
-    "destination": "/gateleen/to/services",
-    "fullUrl": true,
-    "filter": "/gateleen/from/services/orders/[^/]+/data",
-    "headers": [
-        { "header":"X-Expire-After", "value":"3600", "mode":"complete"}
-    ],
-    "headersFilter": "x-foo: (A|B)"
-}
-```
-
-The listener is registered on `/gateleen/from/services`. Given these matching
-requests:
-
-```
-/gateleen/from/services/orders/123/data
-/gateleen/from/services/orders/456/data
-/gateleen/from/services/orders/789/data
-```
-
-With the default `fullUrl: false`, each suffix is kept, so every request is
-forwarded to a different target:
-
-```
-/gateleen/to/services/orders/123/data
-/gateleen/to/services/orders/456/data
-/gateleen/to/services/orders/789/data
-```
-
-With `fullUrl: true`, all requests are forwarded to the exact configured
-destination:
-
-```
-/gateleen/to/services
-```
-
-![fullUrl behavior](docs/fullUrl.svg)
-
-> <font color="skyblue"><b>Information:</b> </font>The `fullUrl` behavior shown above works the same way for routes (see [Route with fullUrl](#route-with-fullurl)).
-
-
-#### Remove a listener
-```json
-DELETE http://myserver:7012/gateleen/from/services/_hooks/listeners/http/myexample
-```
-
-#### QueueingStrategy
-The _QueueingStrategy_ can be configured for listeners only and defines the 'queueing' behaviour. The following strategies are available.
-
-##### DefaultQueueingStrategy
-The _DefaultQueueingStrategy_ does not change anything in the 'queueing' behaviour. Requests are enqueued without any modification. This strategy is used when no (or no valid) QueueingStrategy is configured.
-
-##### DiscardPayloadQueueingStrategy
-The _DiscardPayloadQueueingStrategy_ removes the payload from the request before enqueueing. When a _Content-Length_ header is provided, the value will be changed to 0.
- 
-To activate this strategy, the following configuration has to be added when adding a listener:
-```json
-{
-    "queueingStrategy": {
-        "type": "discardPayload"
-    }    
-}
-```
-
-##### ReducedPropagationQueueingStrategy
-The _ReducedPropagationQueueingStrategy_ is used to reduce the amount of hooked resource changes by only propagating 1
-resource change over a configurable amount of time (_intervalMs_). Typically this strategy is used to not overwhelm a client with
-thousands of hooked resource changes. As in the _DiscardPayloadQueueingStrategy_, the payload will be removed before enqueueing.
-
-To activate this strategy, the following configuration has to be added when adding a listener:
-```json
-{
-    "queueingStrategy": {
-        "type": "reducedPropagation",
-        "intervalMs": 60000
-    }    
-}
-```
-The _intervalMs_ defines the amount of time in milliseconds to wait before propagate a single resource change.
-
-## Log hook registration changes
-To log the payload of changes to the hook registrations, the [RequestLogger](../gateleen-core/src/main/java/org/swisspush/gateleen/core/logging/RequestLogger.java) can be used.
-
-Make sure to instantiate the [RequestLoggingConsumer](../gateleen-logging/src/main/java/org/swisspush/gateleen/logging/RequestLoggingConsumer.java) by calling
-                                                                                                  
-```java
-RequestLoggingConsumer requestLoggingConsumer = new RequestLoggingConsumer(vertx, loggingResourceManager);
-```
-
-To enable the logging of the hook registration changes, make sure the url to the hook registrations is enabled in the logging resource.
-
-Example:
+[HookHandler](src/main/java/org/swisspush/gateleen/hook/HookHandler.java) also reads a pair of header functions to apply a Redisques maximum entry count. For a dedicated test queue, add both entries to the definition's `headers` array. Use a narrowly scoped queue name pattern and a nonnegative integer string. Check the server log for configuration failures.
 
 ```json
 {
-  "headers": [],
-  "payload": {
-    "filters": [
-      {
-        "url": "/playground/server/.*/_hooks/.*",
-        "method": "PUT"
-      }
-    ]
-  }
-}
-```
-Also you have to enable the logging on the [HookHandler](src/main/java/org/swisspush/gateleen/hook/HookHandler.java) by calling
-```java
-hookHandler.enableResourceLogging(true);
-```
-
-
-## Query-Based Listener and Route Search
-
-Gateleen allows searching for listeners and routes using the query parameter `q`. This simplifies filtering the registered hooks based on query parameters.
-
-The search will be based on the value registered of the destination property
-
-### Listener Search with `q`
-Search for listeners based on a query parameter like this:
-
-```
-GET http://myserver:7012/playground/server/hooks/v1/registrations/listeners?q=mylistener
-```
-
-The response will contain the matching listeners. If no match is found, an empty list is returned:
-
-**Example response with matches:**
-```json
-{
-  "listeners": [
-    "first+playground+server+test+nemo+origin+mylistener"
+  "destination": "/playground/learn/copies",
+  "methods": ["PUT"],
+  "headers": [
+    {"header": "x-queue-config-name-pattern", "value": "^listener-hook-learn-copy$"},
+    {"header": "x-queue-config-max-limit", "value": "100"}
   ]
 }
 ```
 
-**Example response with no matches:**
-```json
-{
-  "listeners": []
-}
-```
+## Search and monitor
 
-### Route Search with `q`
-Similarly, you can search for routes using a query parameter:
+The playground stores registrations under `/playground/server/hooks/v1/registrations/`. An application chooses this root with the `hookRootUri` argument of the HookHandler constructor. The `q` searches above match a case-sensitive substring of the **destination**. Supply only one nonempty `q` parameter. Empty or extra parameters produce 400. Results contain registration keys in `listeners` or `routes` arrays. No matches give an empty array.
 
-```
-GET http://myserver:7012/playground/server/hooks/v1/registrations/routes/?q=myroute
-```
-
-The response contains the matching routes, or an empty list if no match is found.
-
-**Example response with matches:**
-```json
-{
-  "routes": [
-    "first+playground+server+test+nemo+origin+myroute"
-  ]
-}
-
-```
-**Example response with no matches:**
-```json
-{
-  "routes": []
-}
-```
-
-## Micrometer metrics
-The hook feature is monitored with micrometer. The following metrics are available:
-* gateleen_listener_count
-* gateleen_routes_count
-
-Example metrics:
-
-```
-# HELP gateleen_listener_count Amount of listener hooks currently registered
-# TYPE gateleen_listener_count gauge
-gateleen_listener_count 577.0
-# HELP gateleen_routes_count Amount of route hooks currently registered
-# TYPE gateleen_routes_count gauge
-gateleen_routes_count 15.0
-```
-
-To enable the metrics, set a `MeterRegistry` instance by calling `setMeterRegistry(MeterRegistry meterRegistry)` method in `HookHandler` class.
+Enable `hookHandler.enableResourceLogging(true)` and filter registration PUT paths in [logging](../gateleen-logging/README_logging.md) to track changes, for example `{"url": "/playground/.*/_hooks/.*", "method": "PUT"}`. These entries go over the event bus, so the application must also register a `RequestLoggingConsumer`. The playground does not. Call `setMeterRegistry` on the handler to expose `gateleen_listener_count` and `gateleen_routes_count` gauges.

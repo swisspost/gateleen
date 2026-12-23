@@ -1,154 +1,137 @@
-# [\_] Gateleen
+# Gateleen
 
-[![Build Status](https://travis-ci.com/swisspush/gateleen.svg?branch=master)](https://travis-ci.com/swisspush/gateleen)
+[![Java CI with Maven](https://github.com/swisspost/gateleen/actions/workflows/maven.yml/badge.svg?branch=master)](https://github.com/swisspost/gateleen/actions/workflows/maven.yml)
 [![codecov](https://codecov.io/gh/swisspost/gateleen/branch/master/graph/badge.svg?token=tBKO08u1C8)](https://codecov.io/gh/swisspost/gateleen)
-[![](https://img.shields.io/github/issues-raw/swisspush/gateleen.svg)](https://github.com/swisspush/gateleen/issues?utf8=%E2%9C%93&q=is%3Aissue%20is%3Aopen%20)
-[![GitHub contributors](https://img.shields.io/github/contributors/swisspush/gateleen.svg)](https://github.com/swisspush/gateleen/graphs/contributors)
+[![GitHub issues](https://img.shields.io/github/issues-raw/swisspost/gateleen.svg)](https://github.com/swisspost/gateleen/issues)
+[![GitHub contributors](https://img.shields.io/github/contributors/swisspost/gateleen.svg)](https://github.com/swisspost/gateleen/graphs/contributors)
+[![GitHub release](https://img.shields.io/github/release/swisspost/gateleen.svg)](https://github.com/swisspost/gateleen/releases/latest)
+[![Maven Central](https://img.shields.io/maven-central/v/org.swisspush.gateleen/gateleen-core.svg)](https://central.sonatype.com/artifact/org.swisspush.gateleen/gateleen-core)
 
-[![GitHub release](https://img.shields.io/github/release/swisspush/gateleen.svg)](https://github.com/swisspush/gateleen/releases/latest)
-[![Maven Central](https://img.shields.io/maven-central/v/org.swisspush.gateleen/gateleen-core.svg)](https://search.maven.org/#search|ga|1|g%3A%22org.swisspush.gateleen%22%20AND%20v%3A%221.0.4%22)
+Gateleen is a Java toolkit for building JSON and REST gateways on Vert.x. A gateway can store resources in Redis, route requests to services, queue writes for later delivery and notify clients when data changes.
 
-Gateleen is a RESTFul middleware toolkit for building API gateways.
+Start with the [playground](gateleen-playground/README_playground.md) to try the HTTP API. For an application of your own, see [how the handlers fit together](gateleen-runconfig/README_runconfig.md) and the [example server](gateleen-playground/src/main/java/org/swisspush/gateleen/playground/Server.java).
 
-## Getting Started
-### Install
-* Clone this repository or unzip [archive](https://github.com/swisspush/gateleen/archive/master.zip)
-* Install and start Redis
-  * Debian/Ubuntu: `apt-get install redis-server`
-  * Fedora/RedHat/CentOS: `yum install redis`
-  * OS X: `brew install redis`
-  * [Windows](https://github.com/MSOpenTech/redis/releases/download/win-2.8.2400/Redis-x64-2.8.2400.zip)
-  * [Other](http://redis.io/download)
+## Run the playground
 
-### Build
-You need Java 8 and Maven
-```
-cd gateleen
-mvn install
-```
+Use JDK 11 and Maven as in [CI](.github/workflows/maven.yml). Check `java -version` and `mvn -version` to confirm Maven uses the intended JDK. The full build also uses Chrome for headless browser tests. The hook modules download their own Node and npm tools. Allow network access for the first build.
 
-We're using a (private) mirror where we download npm/node from. In case you've
-no access to that mirror, you can use maven profile `publicRepos` (Eg: `mvn
-install -PpublicRepos`).
+> **Use a disposable Redis server on localhost port 6379.** Several module tests and the integration test fixture call `FLUSHALL`. They can erase every database on that server, including data outside Gateleen. Stop any playground using it before running tests.
 
-### Play
+Run commands from the repository root. Shell examples use Bash and curl. PowerShell users can run the Maven and Java commands directly and use the PowerShell example below for HTTP.
 
-A Redis is needed for this
-```
-redis-server
-```
+1. Start an isolated Redis instance. Install it from your package manager, for example `apt-get install redis-server` or `brew install redis`, or see [Redis downloads](https://redis.io/downloads/). On Windows, run Redis in WSL or a container. Then run `redis-server` in a separate terminal on a disposable development machine. Check that `redis-cli ping` returns `PONG`.
+2. Build the modules and install them in your local Maven repository. The `publicRepos` profile selects public download locations for the browser clients. Without it, the hook modules expect `nodeDownloadRoot` and `npmDownloadRoot` mirror URLs from your Maven settings.
 
-The `gateleen-playground` module provides a server example.
-```
-java -jar gateleen-playground/target/playground.jar
-```
+   ```sh
+   mvn install -PpublicRepos
+   ```
 
-It starts on [http://localhost:7012/playground](http://localhost:7012/playground)
+3. Start the server and leave it running.
 
-The storage is currently empty, that's why you get `404 Not Found`
+   ```sh
+   java -jar gateleen-playground/target/playground.jar
+   ```
 
-Upload some demo stuff using
-```
-mvn deploy -PuploadStaticFiles
-```
+4. In another terminal, check that the HTTP server responds. An empty store can return `404`. Then upload the example configuration, client libraries and pages. This replaces resources at the target, which defaults to localhost port 7012.
 
-The playground module provides a convenient web client for manipulating resources and a basic configuration.
+   ```sh
+   curl -i http://localhost:7012/playground/
+   mvn deploy -PuploadStaticFiles
+   ```
 
-Create your first resource with
-```
-curl -X PUT -d '{ "foo": "bar" }' http://localhost:7012/playground/hello/world
-```
-or any other [REST Client](https://www.google.ch/?q=rest+client)
+5. Open the [playground home page](http://localhost:7012/playground/). Repeat the upload if you reset Redis or change the example files. Keep this demo on a private development machine. It exposes administration endpoints.
 
-Now you can see the resource appear in [http://localhost:7012/playground](http://localhost:7012/playground)
+## Create and read your first collection
 
+Store two books. Each PUT writes one JSON document. The path ending in a slash names their collection.
 
-### Run integration tests
-
-Once the playground is up the UI based integration tests can be executed using
-
-
-```
-mvn install -PuiIntegrationTests -Dsel_chrome_driver=/usr/local/chromedriver
+```sh
+books=http://localhost:7012/playground/learn/books
+curl -i -X PUT -H 'Content-Type: application/json' -d '{"title":"Dune"}' "$books/1"
+curl -i -X PUT -H 'Content-Type: application/json' -d '{"title":"Emma"}' "$books/2"
+curl -sS "$books/1"
+curl -sS "$books/"
+curl -sS "$books/?expand=1"
 ```
 
-there are also integration tests that are not based on the playground UI.
+The first GET returns `{"title":"Dune"}`. The second lists the child names. The last fetches both documents in a single request using [expansion](gateleen-expansion/README_expansion.md). With only these two books, expect this structure, in either key order.
 
-Note: Stop the playground prior to running these test:
-
-
+```json
+{
+  "books": {
+    "1": { "title": "Dune" },
+    "2": { "title": "Emma" }
+  }
+}
 ```
-mvn install -PnonUiIntegrationTests 
+
+The same exercise in PowerShell uses the built-in REST client.
+
+```powershell
+$books = 'http://localhost:7012/playground/learn/books'
+Invoke-RestMethod -Method Put -Uri "$books/1" -ContentType 'application/json' -Body '{"title":"Dune"}'
+Invoke-RestMethod -Method Put -Uri "$books/2" -ContentType 'application/json' -Body '{"title":"Emma"}'
+Invoke-RestMethod "$books/1"
+Invoke-RestMethod "$books/"
+Invoke-RestMethod "$books/?expand=1" | ConvertTo-Json -Depth 5
 ```
 
+Try [copying a book](gateleen-core/README_core.md) or [requesting only changes](gateleen-delta/README_delta.md). When finished, remove your two documents with `curl -i -X DELETE "$books/1"` and `curl -i -X DELETE "$books/2"`, or use `Invoke-RestMethod -Method Delete -Uri "$books/1"` and repeat for book 2. Stop the server with Ctrl+C.
 
-## Modules
+## What to try next
 
-| Module                                                                   | Description                              |
-|:------------------------------------------------------------------------:| ---------------------------------------- |
-| [core](gateleen-core/README_core.md)                                     | HTTP infrastructure and hierarchical resource storage that can be used as cache, intermediate storage for backend-pushed data, user and apps data |
-| [cache](gateleen-cache/README_cache.md)                                  | Cache JSON responses locally to reduce load on backends and increase performance. |
-| [delegate](gateleen-delegate/README_delegate.md)                         | With the delegate feature a client is able to delegate requests to perform prespecified tasks.  |
-| [delta](gateleen-delta/README_delta.md)                                  | Traffic optimization allowing clients to fetch only data that actually changed from the last time they fetched it  |
-| [expansion](gateleen-expansion/README_expansion.md)                      | Traffic optimization allowing clients to fetch a sub-tree of data in one request instead of many requests |
-| [hook](gateleen-hook/README_hook.md)                                     | Server push and callback support allowing backends to push data to clients and be notified when data is pushed by clients |
-| [integrationtest](gateleen-integrationtest/README_integrationtest.md)    | Test infrastructure |
-| [logging](gateleen-logging/README_logging.md)                            | Logs request with configurable filtering for later data analysis |
-| [monitoring](gateleen-monitoring/README_monitoring.md)                   | Monitor useful information like number of requests, queue sizes, etc. |
-| [packing](gateleen-packing/README_packing.md)                            | Traffic optimization gathering multiple requests in one |
-| [performancetest](gateleen-performancetest/README_performancetest.md)    | Execute load tests using Gatling.io against a running playground instance |
-| [player](gateleen-player/README_player.md)                               | Test tool to replay traffic recorded with gateleen-logging for automated tests and troubleshooting |
-| [playground](gateleen-playground/README_playground.md)                   | Server example    |
-| [qos](gateleen-qos/README_qos.md)                                        | Traffic priorization by rejecting requests to low-priority routes to keep more important features working when backends go down and load increases due to timeouts and retries |
-| [queue](gateleen-queue/README_queue.md)                                  | Request queuing to be robust to slow and available backends keeping the client connections short-lived |
-| [routing](gateleen-routing/README_routing.md)                            | Configurable URL patterns and method based routing to backends and resource storage |
-| [runconfig](gateleen-runconfig/README_runconfig.md)                      | Test infrastructure |
-| [scheduler](gateleen-scheduler/README_scheduler.md)                      | Performs planned operations like data cleaning |
-| [security](gateleen-security/README_security.md)                         | Fine grained authorization for URL patterns and methods against principal headers  |
-| [test](gateleen-test/README_test.md)                                     | Integration tests |
-| [user](gateleen-user/README_user.md)                                     | Manages user profile merges user preferences and identity information |
-| [validation](gateleen-validation/README_validation.md)                   | Validates data according to JSON schemas  |
-| [kafka](gateleen-kafka/README_kafka.md)                                  | Forward requests to Kafka topics  |
+| If you want to… | Exercise | How to tell it worked |
+| --- | --- | --- |
+| Refresh an offline catalog | [Sync two editions](gateleen-delta/README_delta.md#follow-two-writes) | An unchanged collection gives no new names. A write advances the cursor. |
+| Keep a second copy | [Register a listener](gateleen-hook/README_hook.md#copy-a-write-with-a-listener) | One PUT creates the source and an asynchronously delivered copy. |
+| Reject an incomplete book | [Require a title](gateleen-validation/README_validation.md#require-a-book-title) | The empty object returns 400 and the titled book is stored. |
+| Send work to a backend later | [Queue an update](gateleen-queue/README_queue.md#queue-a-book-update) | The PUT returns 202 and a later GET confirms delivery. |
 
-## Headers
-This is a list of the custom headers used by Gateleen
+Run the examples against an isolated playground. When a guide edits configuration, keep the saved document until you have restored it. If the server responds but a path is missing, check the [uploaded routes and troubleshooting steps](gateleen-playground/README_playground.md#troubleshooting).
 
-| Header               | Description                              | Link to documentation |
-|:---------------------| :--------------------------------------- | :---------------------:|
-| x-rp-unique_id       | unique id | |
-| x-request-id         | id of the request (unique?) | |
-| x-self-request       | indicates if the request is triggered by a communication server and the target is the communication server itself | |
-| x-rp-grp             | group header | [gateleen-user](gateleen-user/README_user.md) |
-| x-roles              | role header | |
-| x-delta              | used by the delta parameter to mark a delta request | [gateleen-delta](gateleen-delta/README_delta.md) |
-| x-delta-backend      | used by the delta parameter as a marker header to know that we should let the request continue to the router | [gateleen-delta](gateleen-delta/README_delta.md) |
-| x-expire-After       | indicates how long (in seconds) a request is 'valid' before it expires | |
-| x-hooked             | used by the HookHandler to indicate the original hook request as hooked | [gateleen-hook](gateleen-hook/README_hook.md) |
-| x-pack-size          | indicates if a request is packed | [gateleen-packing](gateleen-packing/README_packing.md) |
-| x-client-timestamp   | timestamp of the client while sending the request | |
-| x-server-timestamp   | timestamp of the server while sending the request | |
-| x-queue              | indicates a queued request | [gateleen-queue](gateleen-queue/README_queue.md) |
-| x-duplicate-check    | indicates if a request is a duplicate or not | |
-| x-on-behalf-of       | indicates the user the request originally was made from. This header is used when the request of a user is sent by another user because it couldn't be sent at that time (offline) | |
-| x-user-\<pattern\>   | used for the user profile | |
-| x-rp-deviceid        | used to check if device is authorized | |
-| x-rp-usr             | used to check if user is authorized | [gateleen-user](gateleen-user/README_user.md) |
-| x-rp-lang            | used to specify the language of the user profile | [gateleen-user](gateleen-user/README_user.md) |
-| x-valid              | indicates if a request is to be validated or not | [gateleen-validation](gateleen-validation/README_validation.md) |
-| x-sync               |  | |
-| x-log                |  | |
-| x-service            | contains the name of the service, which created the request | |
-| x-queue-expire-after | indicates how long (in seconds) a request is 'valid' in the queue before it expires | |
+## Find the right module
 
-## Performance Tuning
-* The amount of max open files per process should be at least 16384. You can check your max open files per process with this command `cat /proc/<process id>/limits`.
-* The amount of open files depends on the amount of open Http Requests, which are holding a tcp connection which are holding a file handle.
-* The important number to control the open HTTP requests is the pool size of the Http Client. The higher the pool size the higher the open files.
+Each guide explains its prerequisites. The playground enables a selection of features. Some examples require an application to install a handler or supply a backend.
 
-## Dependencies
-* [vertx-rest-storage](https://github.com/swisspush/vertx-rest-storage) at least release [v2.0.2](https://github.com/swisspush/vertx-rest-storage/releases/tag/v2.0.2)
-* [vertx-redisques](https://github.com/swisspush/vertx-redisques) at least release [v.2.0.1](https://github.com/swisspush/vertx-redisques/releases/tag/2.0.1)
+| Goal | Guides |
+| --- | --- |
+| Run a server or follow a request | [Playground](gateleen-playground/README_playground.md), [handler setup and order](gateleen-runconfig/README_runconfig.md), [core storage, copy and CORS](gateleen-core/README_core.md) |
+| Choose a destination or change the request | [Routing and retries](gateleen-routing/README_routing.md), [delegates and transformations](gateleen-delegate/README_delegate.md), [merge responses](gateleen-merge/README_merge.md) |
+| Fetch less data or make fewer calls | [Cache](gateleen-cache/README_cache.md), [delta](gateleen-delta/README_delta.md), [expansion and ZIP](gateleen-expansion/README_expansion.md), [packing writes](gateleen-packing/README_packing.md) |
+| Deliver work asynchronously | [Queues and circuit breakers](gateleen-queue/README_queue.md), [schedules](gateleen-scheduler/README_scheduler.md), [Kafka](gateleen-kafka/README_kafka.md) |
+| React to changes | [Hooks](gateleen-hook/README_hook.md), [TypeScript client](gateleen-hook-ts/README.md), [AngularJS client](gateleen-hook-js/README_hook-js.md) |
+| Control access and input | [Security and media types](gateleen-security/README_security.md), [user and role profiles](gateleen-user/README_user.md), [JSON validation](gateleen-validation/README_validation.md), [quality of service](gateleen-qos/README_qos.md) |
+| Observe and reproduce requests | [Logging](gateleen-logging/README_logging.md), [monitoring](gateleen-monitoring/README_monitoring.md), [player](gateleen-player/README_player.md) |
+| Test a change | [Integration tests](gateleen-test/README_test.md), [Redis Lua test helper](gateleen-testhelper/README_testhelper.md), [performance tests](gateleen-performancetest/README_performancetest.md) |
 
-# Release
-In order to release, a PullRequest from develop branch to the master branch must be created on Github.
-Pay special attention to perform a merge-commit, not a squash-commit! The squash will fail your release build.
+## Follow a request
+
+Header names are case insensitive. Some headers control processing while others are set by the gateway. See [RunConfig](gateleen-runconfig/src/main/java/org/swisspush/gateleen/runconfig/RunConfig.java) for the order in which handlers see them.
+
+| Header | What to look for |
+| --- | --- |
+| `X-RP-Unique_ID` | Correlate logs for a request. RunConfig generates a value when absent. |
+| `X-RP-Usr`, `X-RP-Grp`, `X-RP-Lang`, `X-On-Behalf-Of` | Identity, groups, language and delegated user context. See [profiles](gateleen-user/README_user.md) and [authorization](gateleen-security/README_security.md) before trusting inbound headers. |
+| `X-Request-ID` | [RequestLoggerFactory](gateleen-core/src/main/java/org/swisspush/gateleen/core/http/RequestLoggerFactory.java) can include a caller-supplied ID alongside the proxy ID. |
+| `X-Roles`, `X-RP-DeviceId`, `X-User-<field>` | Fallback roles, device context and selected profile values forwarded to a backend |
+| `X-Expire-After` | Lifetime of a stored resource in seconds. |
+| `X-Queue`, `X-Queue-Expire-After` | Select a queue and limit how long work stays eligible for delivery. |
+| `X-Queue-Retry-<status>`, `X-Duplicate-Check`, `X-Static-Queue-Count` | Control [delivery retries, duplicate checks and splitting](gateleen-queue/README_queue.md). |
+| `X-Route-Retry-<status>`, `X-Timeout` | Override [external forwarding](gateleen-routing/README_routing.md) within server limits. |
+| `X-Delta` | Use `auto` to track PUTs. Read the numeric cursor from a delta GET response. |
+| `X-Sync` | Ask the [event bus handler](gateleen-core/README_core.md) to wait for a reply. |
+| `X-Packed` | Signals a [packed request](gateleen-packing/README_packing.md). |
+| `X-Client-Timestamp`, `X-Submit-Timestamp` | Client timing. Queue intake can use the client timestamp to detect expired work. |
+| `X-Server-Arrival-Timestamp`, `X-Server-Timestamp` | Server timing recorded for queued, delta and ordinary routed requests. |
+| `X-AppId` | The playground groups [request counts per rule](gateleen-monitoring/README_monitoring.md) by this header. |
+
+Internal requests can carry `X-Self-Request`, `X-Hooked`, `X-Originally-Queued`, `X-Delta-Backend`, `X-Valid`, `X-Hops` or `X-Skip-Request-Log`. These markers affect handling. Review which headers your gateway should accept from untrusted clients.
+
+## Build and maintenance
+
+- The [parent POM](pom.xml) lists module profiles and pins the Vert.x, Redisques and REST storage versions. To test one module and its dependencies on isolated Redis, use `mvn -pl gateleen-core -am test`.
+- The default build skips the `gateleen-test` integration suites. [Run the non-UI suite with the playground stopped and the UI suite with it running](gateleen-test/README_test.md). The separate Gatling project is outside the default reactor.
+- For connection pressure, check client pool sizes, concurrent connections and the process open-file limit. Each open HTTP connection holds a file handle, so larger HTTP client pools need more. Allow at least 16384 open files per process. On Linux, inspect `/proc/<pid>/limits` for the running JVM.
+- Release pull requests to `master` come from `develop`. Preserve the merge commit. A squash merge makes the release build fail. See [branch checks](.github/workflows/branch-protection.yml), the [release workflow](.github/workflows/maven.yml) and [release script](maybe-release.sh).
+
+[Apache License 2.0](LICENSE.txt)

@@ -1,44 +1,50 @@
 # gateleen-scheduler
 
-## Log scheduler configuration changes
-To log the payload of changes to the schedulers, the [RequestLogger](../gateleen-core/src/main/java/org/swisspush/gateleen/core/logging/RequestLogger.java) can be used.
+Run recurring HTTP work through [Gateleen queues](../gateleen-queue/README_queue.md). [Scheduler](src/main/java/org/swisspush/gateleen/scheduler/Scheduler.java) uses Redis to coordinate execution and publishes to `scheduler-<name>`. A scheduled time is the time to enqueue work. Delivery can happen later.
 
-Make sure to instantiate the [RequestLoggingConsumer](../gateleen-logging/src/main/java/org/swisspush/gateleen/logging/RequestLoggingConsumer.java) by calling
-                                                                                                  
-```java
-RequestLoggingConsumer requestLoggingConsumer = new RequestLoggingConsumer(vertx, loggingResourceManager);
+## Schedule a local write
+
+Start the [playground](../gateleen-playground/README_playground.md). Its [bundled schedule](../gateleen-playground/src/main/resources/playground/server/admin/v1/schedulers) periodically requests storage cleanup. On a disposable instance, save the current document before temporarily replacing it.
+
+```sh
+base=http://localhost:7012/playground
+jobs="$base/server/admin/v1/schedulers"
+curl -fsS "$jobs" -o jobs-before.json
 ```
 
-To enable the logging of the schedulers, make sure the url to the schedulers is enabled in the logging resource.
-
-Example:
+Save this as `jobs.json`. At second zero of each minute, it writes a marker.
 
 ```json
 {
-  "headers": [],
-  "payload": {
-    "filters": [
-      {
-        "url": "/playground/server/admin/v1/schedulers",
-        "method": "PUT"
-      }
-    ]
+  "schedulers": {
+    "learn-marker": {
+      "cronExpression": "0 * * * * ?",
+      "requests": [
+        {
+          "uri": "/playground/learn/marker",
+          "method": "PUT",
+          "headers": [["Content-Type", "application/json"]],
+          "payload": {"ran": true}
+        }
+      ]
+    }
   }
 }
 ```
-Also you have to enable the logging on the [SchedulerResourceManager](src/main/java/org/swisspush/gateleen/scheduler/SchedulerResourceManager.java) by calling
-```java
-schedulerResourceManager.enableResourceLogging(true);
+
+```sh
+curl -i -X PUT -H 'Content-Type: application/json' --data-binary @jobs.json "$jobs"
+# Wait for the next minute boundary and queue delivery.
+curl -i "$base/learn/marker"
+curl -i -X PUT -H 'Content-Type: application/json' --data-binary @jobs-before.json "$jobs"
 ```
 
-## Daylight time change observation
-In order to detect DST changes properly, the observation could be enabled with the following property. 
-This will reschedule all schedulers when a DST change is detected and therefore realign the next execution time correctly.
+Expect `{"ran":true}`. Restoring the saved document removes the example schedule. If the marker is missing, inspect the queue, the cron expression and [SchedulerTest](../gateleen-test/src/test/java/org/swisspush/gateleen/scheduler/SchedulerTest.java).
 
-```properties
-dst.observe=true
-```
+## Configuration details
 
-Reason: The scheduler calculates the next execution time based on the last execution time and stores it persistently. If the 
-last execution time is before the DST change and the next execution time is after the DST change, the scheduler might hop 
-over the DST change hour and therefore miss scheduled executions.
+- The [schema](src/main/resources/gateleen_scheduler_schema_schedulers) requires a `schedulers` object. Each named job needs a Quartz cron expression with seconds and a `requests` array. Each request has a URI and GET, PUT, POST or DELETE method.
+- `randomOffset` chooses a delay between zero and the configured number of seconds when the scheduler is created. Use it to spread jobs over time.
+- `executeOnStartup` defaults to false. [SchedulerFactory](src/main/java/org/swisspush/gateleen/scheduler/SchedulerFactory.java) also uses this value as the default for reloads. The schema currently spells `executeOnReload` with a trailing space while the parser expects none. Avoid relying on a separate reload override until those agree.
+- Next execution times are derived from the last run and persisted, so a job spanning a daylight saving change can skip executions. Put `dst.observe` = `true` in the properties map passed to [SchedulerResourceManager](src/main/java/org/swisspush/gateleen/scheduler/SchedulerResourceManager.java) (off by default; the playground enables it). It then checks every minute and reschedules all jobs when the DST state changes, realigning the persisted times.
+- To record schedule edits enable `schedulerResourceManager.enableResourceLogging(true)`, register a `RequestLoggingConsumer` and add a PUT filter for the configuration URI to [logging](../gateleen-logging/README_logging.md).

@@ -1,106 +1,48 @@
 # gateleen-validation
-This feature allows to validate the requests to json resources.
 
-#### Configuration
-Use the ValidationResourceManager class to configure the validation configuration resource. The validation configuration resource is a json resource with the content listed below. The "resources" property is required containing an array of objects with the following properties:
+[ValidationHandler](src/main/java/org/swisspush/gateleen/validation/ValidationHandler.java) checks selected JSON requests and responses against JSON Schema. The [playground configuration](../gateleen-playground/src/main/resources/playground/server/admin/v1/validation) starts with an empty `resources` array.
 
-| Property    | Description                              | 
-|:----------- | :--------------------------------------- | 
-| url         | A string containing the URL to validate. Regex can be used to define a pattern |
-| method      | A string containing the HTTP method to validate. Regex can be used to define a pattern. This property is optional. If not provided, "PUT" will be used as default |
-| schema.location | A string containing the URL to the schema resource |
-| schema.keepInMemory | An integer defining the amount of seconds to keep the schema cached. Used to prevent the schema from created for every request when used often. If not provided, the schema will not be cached. |
+## Require a book title
 
-All filter values inside a config property (url, method) have to match in order to validate the corresponding json resource.
+Use an isolated [playground](../gateleen-playground/README_playground.md). This exercise temporarily replaces its validation configuration. Save the original first. The schema URI is separate from the URI being checked.
 
-Example of a validation configuration:
+```sh
+base=http://localhost:7012/playground
+config="$base/server/admin/v1/validation"
+curl -fsS "$config" -o validation-before.json
+curl -i -X PUT -H 'Content-Type: application/json' "$base/schemas/apis/book" \
+  -d '{"$schema":"http://json-schema.org/draft-04/schema#","type":"object","required":["title"],"properties":{"title":{"type":"string"}}}'
+```
+
+Save this configuration as `validation.json`. The specific expression matches one resource under `checked`. In an existing application, add this entry to your current list.
 
 ```json
 {
-	"resources": [{
-			"url": "/gateleen/server/admin/v1/logging",
-			"method": "GET|PUT"
-		},
-		{
-			"url": "/gateleen/server/admin/v1/schedulers",
-			"method": "GET|PUT"
-		},
-		{
-			"url": "/gateleen/server/admin/v1/routing/.*",
-			"method": "PUT",
-			"schema": {
-				"location": "/gateleen/path/to/the/schema",
-				"keepInMemory": 3600
-			}
-		}
-	]
-}
-```
-The current implementation allows only to use a wildcard at the end of an url.
-Example:
-```json
-{
-    "resources": [
-        {
-            "url": "/gateleen/server/admin/v1/routing/.*",
-            "method": "PUT"
-        }
-    ]
-}
-```
-Regex patterns with multiple wildcards are not supported. The following configuration does not work.
-```json
-{
-    "resources": [
-        {
-            "url": "/gateleen/server/admin/.*/routing/.*",
-            "method": "PUT"
-        }
-    ]
+  "resources": [
+    {
+      "url": "/playground/learn/checked/[^/]+",
+      "method": "PUT",
+      "schema": {"location": "/playground/schemas/apis/book", "keepInMemory": 60}
+    }
+  ]
 }
 ```
 
-> <font color="orange">Attention: </font> To validate a json resource, a schema for the resource must exist!
-
-#### Schema validation
-Updating the validation configuration resource requires a validation against a schema to be positive. Check the schema [gateleen_validation_schema_validation](src/main/resources/gateleen_validation_schema_validation)
-
-#### Request handling
-When a json resource is configured to be validated, requests are handled by the following rules:
-
-1. If no schema is available for the resource, reject the request
-2. If a schema is available but does not match the request, reject the request
-3. If the resource is not a proper json resource, reject the request
-
-Rejected requests will be answered with status code **400 Bad Request**
-
-#### Log validation configuration changes
-To log the payload of changes to the validation configuration, the [RequestLogger](../gateleen-core/src/main/java/org/swisspush/gateleen/core/logging/RequestLogger.java) can be used.
-
-Make sure to instantiate the [RequestLoggingConsumer](../gateleen-logging/src/main/java/org/swisspush/gateleen/logging/RequestLoggingConsumer.java) by calling
-                                                                                                  
-```java
-RequestLoggingConsumer requestLoggingConsumer = new RequestLoggingConsumer(vertx, loggingResourceManager);
+```sh
+curl -i -X PUT -H 'Content-Type: application/json' --data-binary @validation.json "$config"
+curl -i -X PUT -H 'Content-Type: application/json' -d '{}' "$base/learn/checked/1"
+curl -i -X PUT -H 'Content-Type: application/json' -d '{"title":"Emma"}' "$base/learn/checked/1"
+curl -i -X PUT -H 'Content-Type: application/json' --data-binary @validation-before.json "$config"
 ```
 
-To enable the logging of the validation configuration, make sure the url to the validation configuration is enabled in the logging resource.
+Expect the empty object to fail with 400 and the titled book to reach storage. The last command restores the original settings. If both writes fail, GET the schema URI and inspect the server log. If both pass, check the first matching rule and the method.
 
-Example:
+## Match requests and schemas
 
-```json
-{
-  "headers": [],
-  "payload": {
-    "filters": [
-      {
-        "url": "/playground/server/admin/v1/validation",
-        "method": "PUT"
-      }
-    ]
-  }
-}
-```
-Also you have to enable the logging on the [ValidationResourceManager](src/main/java/org/swisspush/gateleen/validation/ValidationResourceManager.java) by calling
-```java
-validationResourceManager.enableResourceLogging(true);
-```
+- [ValidationUtil](src/main/java/org/swisspush/gateleen/validation/ValidationUtil.java) checks entries in order. The first match wins. Java regexes match the **whole** method and URI, including any query. The default method is PUT. Use `GET|PUT` for both.
+- PUT checks input, GET checks output and POST checks both. Output checks apply to nonempty 200 responses. A failed output check can occur after the backend has already performed the operation.
+- JSON detection uses Accept, Content-Type or an extensionless path. Requests containing `expand`, hook registration paths and requests already marked `X-Valid` skip this handler. Treat the marker as internal.
+- [DefaultValidationSchemaProvider](src/main/java/org/swisspush/gateleen/validation/DefaultValidationSchemaProvider.java) fetches `schema.location` with a GET. Optional `keepInMemory` caches a compiled schema by location for 1 to 86400 seconds. Omit it for uncached lookup. Without an explicit location, [Validator](src/main/java/org/swisspush/gateleen/validation/Validator.java) searches the configured schema tree using the path and direction, such as `PUT/in`.
+- By default, missing schemas, invalid JSON and schema mismatches fail validation. `setFailOnError(false)` allows validation errors to be logged while continuing.
+
+The configuration itself has a [schema](src/main/resources/gateleen_validation_schema_validation). `ValidationResourceManager.handleValidationResource(request)` rejects a non-conforming PUT with 400. To record changes enable `validationResourceManager.enableResourceLogging(true)` and add a PUT filter for the configuration URI to [logging](../gateleen-logging/README_logging.md).

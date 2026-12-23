@@ -1,112 +1,43 @@
 # gateleen-cache
-The gateleen-cache module provides caching functionality for json based http responses.
 
-## Configuration
-The gateleen-cache module requires the following configuration:
+Reuse a JSON GET response for a short time. [CacheHandler](src/main/java/org/swisspush/gateleen/cache/CacheHandler.java) uses the **request URI, including its query string**, as the cache key. Headers such as user identity and language are outside that key. Choose resources that can safely share a response across callers of the same URI.
 
-| Value                          | Class | Description                              |
-|:-------------------------------|-------|------------------------------------- |
-| _cacheAdminUri_ | CacheHandler   | The path to access the adminstrator functionalities like cache clearing |
-| _storageCleanupIntervalMs_ | RedisCacheStorage   | The interval (in milliseconds) to clean supporting storage entries used for _cache entries count and list_. The cache entries are cleared automatically. |
+## See a cached value
 
-## Usage
-The cache functionality is available for requests matching the following conditions:
-* The http method must be __GET__
-* The request headers must contain `Cache-Control: max-age=1` with values greater than zero
-* The response headers must contain `Content-Type: application/json`
+Start the [playground](../gateleen-playground/README_playground.md). Run these requests within 60 seconds using a fresh path.
+
+```sh
+url=http://localhost:7012/playground/learn/cache/book
+curl -i -X PUT -H 'Content-Type: application/json' -d '{"edition":1}' "$url"
+curl -i -H 'Cache-Control: max-age=60' "$url"
+curl -i -X PUT -H 'Content-Type: application/json' -d '{"edition":2}' "$url"
+curl -i -H 'Cache-Control: max-age=60' "$url"
+curl -i -H 'Cache-Control: no-cache' "$url"
+```
+
+The first eligible GET populates the cache. While the entry is live, the second eligible GET can still return edition 1. The final GET bypasses the cache and should show edition 2. Bypassing does not invalidate the cached entry. Repeat the cached read after expiry to fetch the updated value.
+
+## Request behavior
+
+- Use a GET with a simple `Cache-Control: max-age=N` value in seconds. An absent header, `no-cache` or `max-age=0` skips the handler. A recognized but unparsable max-age can return 400.
+- On a miss, [DefaultCacheDataFetcher](src/main/java/org/swisspush/gateleen/cache/fetch/DefaultCacheDataFetcher.java) makes an internal GET accepting JSON. A 200 response with an explicit non-JSON Content-Type gives 415. Send `Content-Type: application/json` from your backend. A missing type is also accepted by this fetcher.
+- A hit returns the cached body as JSON. The stored TTL controls expiry. A different max-age on a later hit does not establish a new version of the resource.
+- To use a custom control header, configure the handler and fetcher consistently. The fetcher removes that header on the internal request.
 
 ## Administration
-Under the configured admin API path, the following admin functionality is currently available.
 
-### Clear cache
-With a POST request to
-```
-/your/admin/api/path/clear
-```
-you can clear all cache entries from the storage. The response containes the number of cleared entries.
+The playground passes `/playground/server/cache` as the `cacheAdminUri` constructor argument of CacheHandler. Inspect the cache before considering a clear.
 
-Example:
-```json
-{
-  "cleared": 99
-}
+```sh
+admin=http://localhost:7012/playground/server/cache
+curl -sS "$admin/count"
+curl -sS "$admin/entries"
 ```
 
-### Count cache entries
-With a GET request to
-```
-/your/admin/api/path/count
-```
-you can get the count of cached entries in the storage. The response containes the number of cached entries.
+| Request relative to the admin URI | Example response | Effect |
+| --- | --- | --- |
+| GET `/count` | `{"count":1}` | Read the number of tracked entries |
+| GET `/entries` | `{"entries":["/playground/learn/cache/book"]}` | List cache identifiers |
+| POST `/clear` | `{"cleared":1}` | Remove **all** cached entries in the backing cache |
 
-Example:
-```json
-{
-  "count": 99
-}
-```
-
-### List cache entries
-With a GET request to
-```
-/your/admin/api/path/entries
-```
-you can get the list of cached entries in the storage. The response containes the identifiers (url) of cached entries.
-
-Example:
-```json
-{
-  "entries": [
-    "/some/cached/resources/res_1",
-    "/some/cached/resources/res_2",
-    "/some/cached/resources/res_3"
-  ]
-}
-```
-
-## Implementation
-```
-       ┌─┐                                                                                                                                                                                                   
-       ║"│                                                                                                                                                                                                   
-       └┬┘                                                                                                                                                                                                   
-       ┌┼┐                                                                                                                                                                                                   
-        │                                   ┌────────────┐                                                   ┌────────────┐          ┌────────────────┐                           ┌───────────────┐          
-       ┌┴┐                                  │CacheHandler│                                                   │CacheStorage│          │CacheDataFetcher│                           │3rdPartyBackend│          
-      User                                  └─────┬──────┘                                                   └─────┬──────┘          └───────┬────────┘                           └───────┬───────┘          
-       │Request /gateleen/resources/some_resource┌┴┐                                                               │                         │                                            │                  
-       │ ───────────────────────────────────────>│ │                                                               │                         │                                            │                  
-       │                                         │ │                                                               │                         │                                            │                  
-       │                                         │ │       cachedRequest(/gateleen/resources/some_resource)        ┌┴┐                       │                                            │                  
-       │                                         │ │ ────────────────────────────────────────────────────────────> │ │                       │                                            │                  
-       │                                         │ │                                                               └┬┘                       │                                            │                  
-       │                                         │ │                      cached json resource                     │                         │                                            │                  
-       │                                         │ │ <─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─                          │                                            │                  
-       │                                         │ │                                                               │                         │                                            │                  
-       │                                         │ │                                                               │                         │                                            │                  
-       │                          ╔══════╤═══════╪═╪═══════════════════════════════════════════════════════════════╪═════════════════════════╪════════════════════════════════════════════╪═════════════════╗
-       │                          ║ ALT  │  resource not yet cached                                                │                         │                                            │                 ║
-       │                          ╟──────┘       │ │                                                               │                         │                                            │                 ║
-       │                          ║              │ │                      fetchData(/gateleen/resources/some_resource)                       ┌┴┐                                          │                 ║
-       │                          ║              │ │ ──────────────────────────────────────────────────────────────────────────────────────> │ │                                          │                 ║
-       │                          ║              │ │                                                               │                         │ │                                          │                 ║
-       │                          ║              │ │                                                               │                         │ │request /gateleen/resources/some_resource┌┴┐                ║
-       │                          ║              │ │                                                               │                         │ │ ───────────────────────────────────────>│ │                ║
-       │                          ║              │ │                                                               │                         │ │                                         └┬┘                ║
-       │                          ║              │ │                                                               │                         │ │               json response              │                 ║
-       │                          ║              │ │                                                               │                         │ │ <─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─                 ║
-       │                          ║              │ │                                                               │                         └┬┘                                          │                 ║
-       │                          ║              │ │                                      json response            │                         │                                            │                 ║
-       │                          ║              │ │ <─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─                                             │                 ║
-       │                          ║              │ │                                                               │                         │                                            │                 ║
-       │                          ║              │ │cacheRequest(/gateleen/resources/some_resource, json response) ┌┴┐                       │                                            │                 ║
-       │                          ║              │ │ ────────────────────────────────────────────────────────────> │ │                       │                                            │                 ║
-       │                          ║              │ │                                                               └┬┘                       │                                            │                 ║
-       │                          ║              │ │                            response                           │                         │                                            │                 ║
-       │                          ║              │ │ <─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─                          │                                            │                 ║
-       │                          ╚══════════════╪═╪═══════════════════════════════════════════════════════════════╪═════════════════════════╪════════════════════════════════════════════╪═════════════════╝
-       │                                         └┬┘                                                               │                         │                                            │                  
-       │               json response              │                                                                │                         │                                            │                  
-       │ <─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─                                                                │                         │                                            │                  
-       │                                          │                                                                │                         │                                            │                  
-       │                                          │                                                                │                         │                                            │                  
-```
+[RedisCacheStorage](src/main/java/org/swisspush/gateleen/cache/storage/RedisCacheStorage.java) periodically cleans up the index used by count and list. Set the interval with its `storageCleanupIntervalMs` constructor argument. The playground uses 20,000 ms. Individual values expire independently, so the index can briefly lag. See [CacheHandlerTest](src/test/java/org/swisspush/gateleen/cache/CacheHandlerTest.java), [RedisCacheStorageTest](src/test/java/org/swisspush/gateleen/cache/storage/RedisCacheStorageTest.java) and the [PlantUML sequence](doc/plantUML_diagrams.md).

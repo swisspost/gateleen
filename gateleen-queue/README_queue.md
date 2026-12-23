@@ -1,673 +1,306 @@
 # gateleen-queue
-The gateleen-queue module provides queuing functionality and acts as a bridge to [vertx-redisques](https://github.com/swisspush/vertx-redisques).
 
-## Queue retry configuration
-Normally, failed queue items remain in the queue until successfully processed or manually deleted. With the `x-queue-retry-xxx` request header, you are able to control this behaviour.
+Accept work quickly and deliver it later through [vertx-redisques](https://github.com/swisspush/vertx-redisques). [QueuingHandler](src/main/java/org/swisspush/gateleen/queue/queuing/QueuingHandler.java) handles incoming requests, [QueueClient](src/main/java/org/swisspush/gateleen/queue/queuing/QueueClient.java) submits work and [QueueProcessor](src/main/java/org/swisspush/gateleen/queue/queuing/QueueProcessor.java) delivers it back through the gateway. A **202 Accepted** response tells you about intake. Check the destination to confirm delivery.
 
-Example values are:
-```
-"x-queue-retry-400": "0" (when response is 400, do not retry anymore)
-"x-queue-retry-4xx": "0" (when response is 400, 404, 405, etc. do not retry anymore)
-```
-For now, only a retry count of `0` is supported. So the main use case for this feature are requests which should be tried once and then be discarded when not successful.
+Start by [queueing a book update](#queue-a-book-update), then [pause and resume delivery](#pause-and-resume-a-queue). For application code, see [QueueClient](#submit-work-from-java). For a stalled route, [inspect the circuit over HTTP](#inspect-and-close-circuits) or [query the local event bus](#circuit-breaker-event-bus-api).
 
-## Dropping expired requests
-Requests carrying an `X-Client-Timestamp` header (the timestamp set by the client when it originally issued the request) can be checked for expiry before being enqueued. The expiration duration is taken from the `x-queue-expire-after` header, falling back to the `X-Expire-After` header when `x-queue-expire-after` is not present.
+## Queue a book update
 
-If the time elapsed between the `X-Client-Timestamp` and now exceeds the configured expire-after value, the request is considered expired. Expired requests are dropped only when `QueuingHandler`/`PackingHandler` is configured with `enqueueExpiredRequest = false`; otherwise they are still enqueued. Requests without an `X-Client-Timestamp` header, or with a value that cannot be parsed, are never considered expired.
+Use the [running playground](../gateleen-playground/README_playground.md). Choose a fresh destination so an old value cannot look like a successful update.
 
-This check is performed by `QueuingHandler.isRequestExpired(MultiMap)` and is applied both when a request is queued directly (`QueuingHandler`) and when unpacking requests from a packed payload (`PackingHandler`). When multiple requests are unpacked together, only the expired ones are dropped - the remaining, non-expired requests are still enqueued normally.
-
-When an expired request is dropped by `QueuingHandler`, the HTTP response status defaults to `202 Accepted`. This can be overridden by using the constructor overload that accepts a `StatusCode expiredRequestStatusCode` parameter.
-
-Example headers:
-```
-"X-Client-Timestamp": "2020-03-05T10:21:27.021+01:00"
-"x-queue-expire-after": "60"
-```
-In the example above, the request expires 60 seconds after `2020-03-05T10:21:27.021+01:00`.
-
-## Queue Circuit Breaker
-The Queue Circuit Breaker hereinafter referred to as **QCB** can be used to protect your server from having to deal with lots of queued requests when a backend is not reachable.
-
-The QCB is coupled to the routing rules. Every routing rule can be seen as a circuit. The QCB can gather statistics for these circuits with each queued request made. When the configured fail ratio threshold is reached, the circuit is switched to status **open**.
-
-Queued requests against open circuits will no be executed but instantly rejected. This rejecting of queued requests reduces the load the server has to deal with.
-
-### Circuit states
-
-Every circuit has one of the following circuit states:
-
-| State | Description |
-|:-----:|-------------|
-|  closed | In the closed state, the circuit is considered to be healthy and normaly working. The queued requests of closed circuits are always executed |
-|  open | In the open state, the circuit is not working correctly. Not correctly working circuits can occur because of faulty backends or incorrect requests. Queued requests of open circuits will not be executed (fail-fast) unless the circuit is fixed (in state closed or at least half_open) again |
-|  half_open | Open circuits will be periodically switched to state _half_open_, where a single queue is unlocked to check the circuit. The queued requests of half_open circuits are always executed  |
-
-The state diagram below describes the possible transitions between these states:
-
-```
-                 +--------+
-        +------->+        | fail ratio reached
-success |        | CLOSED +---------------------+
-        +--------+        |   open circuit      |
-                 +---+----+                     |
-                     ^                          |
-                     |                          v
-                     |                       +--+---+
-                     |             +-------->+      |      try sample request
-                     |        fast |         | OPEN +-----------------------+
-                     |     failing +---------+      |                       |
-                     |                       +---+--+                       |
-                     |                           ^                          |
-                     |                           |                          v
-                     |                           |                    +-----+-----+
-                     |                           |       fail         |           |
-                     |                           +--------------------+ HALF-OPEN |
-                     |                               re-open circuit  |           |
-                     |                                                +-----+-----+
-                     |                                                      |
-                     |                       success                        |
-                     +------------------------------------------------------+
-                                           close circuit
-
+```sh
+base=http://localhost:7012/playground
+curl -i -X PUT -H 'Content-Type: application/json' \
+  -H 'X-Queue: learn-books' -H 'X-Queue-Expire-After: 120' \
+  -d '{"title":"Emma"}' "$base/learn/queued/2"
+curl -i "$base/learn/queued/2"
+curl -sS "$base/server/queuing/queues/"
 ```
 
-### Features
-The following sections give an in-depth explanation how the QCB works.
+Expect 202 for the PUT. The GET may initially return 404. Retry until you see the document. A fast queue may already be empty when you list it. If delivery stalls, inspect **Go to Queues**, **Go to Locks** and **Go to Circuit Breaker** on the [home page](http://localhost:7012/playground/).
 
-#### Check circuit status
-The class [QueueProcessor](src/main/java/org/swisspush/gateleen/queue/queuing/QueueProcessor.java) is a consumer of vertx-redisques's processor messages. Whenever the QueueProcessor receives a message from vertx-redisques, the QCB (when active) is asked about the status of the corresponding circuit. When QCB is not active, the queued request is executed immediately.
+[RunConfig](../gateleen-runconfig/README_runconfig.md) selects this path for a non-GET request with a nonblank `X-Queue`. The handler removes this header and adds `X-Originally-Queued: true` so delivery does not immediately requeue itself. A plain GET with `X-Queue` bypasses direct queueing. For multiple writes in one HTTP call see [packing](../gateleen-packing/README_packing.md).
 
-The following sequence diagram shows this process
+## Pause and resume a queue
 
-```
-+-----------+                     +-----------------+                                          +---------------------+
-| Redisques |                     | QueueProcessor  |                                          | QueueCircuitBreaker |
-+-----------+                     +-----------------+                                          +---------------------+
-      |                                    |                                                              |
-      | notifyConsumer(queuedReq)          |                                                              |
-      |----------------------------------->|                                                              |
-      |                                    |                                                              |
-      |                                    | isCircuitCheckEnabled()                                      |
-      |                                    |------------------------------------------------------------->|
-      |                                    |                                                              |
-      |                                    |                                                              |
-      |                                    |<-------------------------------------------------------------|
-      |                                    | -------------------------------------\                       |
-      |                                    |-| When not enabled execute queuedReq |                       |
-      |                                    | |------------------------------------|                       |
-      |                                    |                                                              |
-      |                                    | handleQueuedRequest(queue, queuedReq)                        |
-      |                                    |------------------------------------------------------------->|
-      |                                    |                                                              |
-      |                                    |                  QueueCircuitState (open, half_open, closed) |
-      |                                    |<-------------------------------------------------------------|
-      |                                    |                                                              |
-      |                                    |                         When state equals 'open', lock queue |
-      |<--------------------------------------------------------------------------------------------------|
-      |                                    | --------------------------------------------------\          |
-      |                                    |-| When state not equals 'open', execute queuedReq |          |
-      |                                    | |-------------------------------------------------|          |
-      |                                    |                                                              |
-      |                              reply |                                                              |
-      |<-----------------------------------|                                                              |
-      |                                    |                                                              |
+A lock holds pending work while the queue continues to accept writes. Use a fresh queue on a disposable playground. The [uploaded rules](../gateleen-playground/src/main/resources/playground/server/admin/v1/routing/rules) proxy both `/playground/server/queuing/` and `/playground/server/redisques/` to Redisques on port 7015. The paths below use the first prefix.
+
+### Hold one write
+
+```sh
+base=http://localhost:7012/playground
+api="$base/server/queuing"
+name="learn-lock-$(date +%s)"
+lock="$api/locks/$name"
+book="$base/learn/held/$name"
+
+curl -i -X PUT -H 'X-RP-Usr: demo' "$lock"
+curl -i "$lock"
+curl -sS "$api/locks/"
+curl -i -X PUT -H 'Content-Type: application/json' -H "X-Queue: $name" \
+  -d '{"title":"Emma"}' "$book"
+curl -sS "$api/queues/"
+curl -i "$book"
 ```
 
-#### Update circuit statistics
-Whenever the [QueueProcessor](src/main/java/org/swisspush/gateleen/queue/queuing/QueueProcessor.java) has executed a queued request and QCB's _statisticsUpdateEnabled_ property is true, the statistics of the corresponding circuit are updated.
+Expect 200 for both lock requests. The lock list should include your queue in `locks`. The book PUT should return 202. While the lock is present, the queue should appear in `queues` and the new book should still return 404.
 
-The following information is stored for each circuit:
+### Release the write
 
-| Information | Description |
-|-------------|-------------|
-|  circuitHash | The circuitHash is used to reference the circuit. It is calculated from the name of the routing rule which matches the queued request |
-|  status | The status of the circuit. Can be one of **open**, **closed** or **half_open** |
-|  failRatio | The ratio [%] between the successful and the failed queued requests |
-|  circuit | The readable circuit name. This name is equal to the routing rule name. e.g. _/playground/server/storage(.*)_ |
-|  successful queued requests | A collection of successful requests for this circuit. The maximum amount of entries in this collection is configured by the _maxQueueSampleCount_ property |
-|  failed queued requests | A collection of failed requests for this circuit. The maximum amount of entries in this collection is configured by the _maxQueueSampleCount_ property |
-|  queues | A collection of queues for this circuit. This collection holds all the queues to be unlocked when the circuit goes to state _closed_ again |
+Run these commands in the same shell. If you stop halfway through the exercise, release the lock you created with the first command.
 
-When the update of the statistics of a circuit leads to a fulfillment of the conditions to open the circuit, this opening will be triggered. See chapter _Opening circuits_ for details.
-
-The following sequence diagram shows the update statistics process
-
+```sh
+curl -i -X DELETE "$lock"
+curl -i "$lock"
+curl -i "$book"
 ```
-+-----------+                            +-----------------+                           +---------------------+
-| Redisques |                            | QueueProcessor  |                           | QueueCircuitBreaker |
-+-----------+                            +-----------------+                           +---------------------+
-      |                                           |                                               |
-      | notifyConsumer(queuedReq)                 |                                               |
-      |------------------------------------------>|                                               |
-      |                                           |                                               |
-      |                                           | execute queuedReq                             |
-      |                                           |------------------                             |
-      |                                           |                 |                             |
-      |                                           |<-----------------                             |
-      |                                           |                                               |
-      |                                           | updateStatistics()                            |
-      |                                           |---------------------------------------------->|
-      |                                           |                                               |
-      |                                           | check response                                |
-      |                                           |---------------                                |
-      |                                           |              |                                |
-      |                                           |<--------------                                |
-      |-----------------------------------------\ |                                               |
-      || When circuit status equals 'half_open' |-|                                               |
-      ||----------------------------------------| |                                               |
-      |                                           |                                               |
-      |                                           | close circuit on response success             |
-      |                                           |---------------------------------------------->|
-      |                                           |                                               |
-      |                                           | re-open circuit on response fail              |
-      |                                           |---------------------------------------------->|
-      |                                           |                                               |
-```
-**Additional information of the process:**
-- The updateStatistics() call is made only for circuits in state _open_ or _half_open_
-- When the circuit is in state _half_open_ and the queued request succeeded, the circuit will be closed
-- When the circuit is in state _half_open_ and the queued request failed, the circuit will re-openend again
 
-#### Opening circuits
-Based on the calculations described in section [Update circuit statistics](#update-circuit-statistics), the circuit will be switched to state _open_, when all the following conditions are fulfilled:
-- The amount of recorded (unique) queues has reached the value defined in configuration property _minQueueSampleCount_
-- The ratio between failed and succeeded queue requests (respecting the _entriesMaxAgeMS_ configuration property) has reached the value defined in configuration property _errorThresholdPercentage_
+Expect 200 for DELETE, then 404 with `No such lock` for the lock lookup. Delivery is asynchronous. Retry the book GET until it returns `{"title":"Emma"}`, then remove the test book with `curl -i -X DELETE "$book"`. See [QueueTest.testQueueLock](../gateleen-test/src/test/java/org/swisspush/gateleen/queue/QueueTest.java).
 
-Queued requests of open circuits will not be served anymore (fail-fast). See section [Closing circuits](#closing-circuits) for more information about how circuits are closed.
+### Lock API
 
-#### Closing circuits
-The process to close a circuit can be seen in the sequence diagram below.
+| Method and path under `/playground/server/queuing` | Request and result |
+| --- | --- |
+| GET `/locks/` | List locked queues, for example `{"locks":["learn-books"]}`. |
+| GET `/locks/<queue>` | Read lock metadata as JSON. An absent lock returns 404. |
+| PUT `/locks/<queue>` | Create a lock with an empty request body. Redisques reads the requester from `X-RP-Usr` by default. Success returns 200. |
+| DELETE `/locks/<queue>` | Release one lock. Pending items remain eligible for delivery. Success returns 200. |
+| POST `/locks` | Lock several queues with a JSON body such as `{"locks":["learn-a","learn-b"]}`. Success returns 200 with `OK`. An empty list gives 400. |
+| POST `/locks?bulkDelete=true` | Release the named locks with the same JSON body. Success returns 200 with a count such as `{"deleted":2}`. |
+| DELETE `/locks` | **Releases all locks** on this Redisques instance. This can resume unrelated queues. The response reports the `deleted` count. |
 
-```
-+---------------------+                               +-----------+            +-----------------+
-| QueueCircuitBreaker |                               | Redisques |            | QueueProcessor  |
-+---------------------+                               +-----------+            +-----------------+
-           |                                                |                           |
-           | switch open circuit to half_open               |                           |
-           |---------------------------------               |                           |
-           |                                |               |                           |
-           |<--------------------------------               |                           |
-           |                                                |                           |
-           | unlock sample queue of half_open circuit       |                           |
-           |----------------------------------------------->|                           |
-           |                                                |                           |
-           |                                                | notifyConsumer()          |
-           |                                                |-------------------------->|
-           |                                                |                           |
-           |                                          close circuit on response success |
-           |<---------------------------------------------------------------------------|
-           |                                                |                           |
-           |                                           re-open circuit on response fail |
-           |<---------------------------------------------------------------------------|
-           |                                                |                           |
-           | unlock all queues of closed circuit            |                           |
-           |----------------------------------------------->|                           |
-           |                                                |                           |
-```
-##### Switch open circuits to state half_open
-The QCB periodically checks whether there are open circuits to switch to state half_open by using the following method:
+Use the exact queue name, including any [splitter suffix](#queue-splitter). The playground [disables queue name decoding](../gateleen-runconfig/src/main/java/org/swisspush/gateleen/runconfig/RunConfig.java). Inspect the [circuit breaker](#queue-circuit-breaker) before releasing an automatic lock. A failing route can cause the queue to lock again.
+
+## Submit work from Java
+
+Use [QueueClient](src/main/java/org/swisspush/gateleen/queue/queuing/QueueClient.java) with a Vert.x instance connected to Redisques and a running [QueueProcessor](src/main/java/org/swisspush/gateleen/queue/queuing/QueueProcessor.java). Import `org.swisspush.gateleen.queue.queuing.QueueClient`, Gateleen's [HttpRequest](../gateleen-core/src/main/java/org/swisspush/gateleen/core/http/HttpRequest.java) from `org.swisspush.gateleen.core.http`, and the Vert.x types `io.vertx.core.http.HttpMethod`, `io.vertx.core.MultiMap` and `io.vertx.core.json.JsonObject`. The optional monitoring handler can be `null`. Pass the queue name as a separate argument and omit `X-Queue` from the stored request to avoid queueing the delivery again.
 
 ```java
-/**
- * Changes the status of all circuits having a status equals {@link QueueCircuitState#OPEN}
- * to {@link QueueCircuitState#HALF_OPEN}.
- *
- * @return returns a future holding the amount of circuits updated
- */
-Future<Long> setOpenCircuitsToHalfOpen();
-```
-This periodically check can be configured with the _openToHalfOpen_ configuration property
-```json
-{
-  "openToHalfOpen": {
-    "enabled": true,
-    "interval": 120000
-  }
-}
-```
-The configuration includes the activation / deactivation of the check as well as the interval [ms] to execute the check.
+QueueClient queues = new QueueClient(vertx, monitoringHandler);
+HttpRequest write = new HttpRequest(
+    HttpMethod.PUT, "/playground/learn/queued/3",
+    MultiMap.caseInsensitiveMultiMap().add("Content-Type", "application/json"),
+    new JsonObject().put("title", "Dune").toBuffer().getBytes());
 
-##### Check half_open circuits
-The QCB periodically checks whether there are half_open circuits by using the following method:
+queues.enqueueFuture(write, "learn-java")
+    .onSuccess(ignored -> System.out.println("Accepted by Redisques"))
+    .onFailure(error -> System.err.println(error.getMessage()));
+```
+
+After acceptance, GET `/playground/learn/queued/3` to confirm delivery. To hold the write instead, replace the `enqueueFuture` call with the following. Choose a dedicated queue and release it when the destination is ready.
 
 ```java
-/**
- * Unlocks a sample queue of all circuits having a status equals {@link QueueCircuitState#HALF_OPEN}. The sample
- * queues are always the queues which have not been unlocked the longest.
- *
- * @return returns a future holding the amount of unlocked sample queues
- */
-Future<Long> unlockSampleQueues();
-```
-
-This periodically check can be configured with the _unlockSampleQueues_ configuration property
-```json
-{
-  "unlockSampleQueues": {
-    "enabled": true,
-    "interval": 120000
-  }
-}
-```
-The configuration includes the activation / deactivation of the check as well as the interval [ms] to execute the check.
-
-The following procedure is executed for every circuit in state _half_open_:
-
-1. Unlock the queue which was not unlocked the longest (get the first item from the list)
-2. Update the timestamp of this queue. (This can be seen as append the queue to the end of the list again)
-
-Those unlocked **sample** queues will then be processed by vertx-redisques again, and therefore send to the QueueBrowser. The QueueBrowser will execute those queued requests and then check the responses. There are two possible subsequent steps to make:
-- On success: close the circuit. See section [Close a circuit](#close-a-circuit)
-- On failure: re-open the circuit. See section [Reopen circuits](#reopen-circuits)
-
-##### Close a circuit
-To finally close a circuit, the following steps are processed:
-
-1. Unlock all queues related to the circuit
-2. Change status of circuit to _closed_
-3. Reset fail ratio value to 0
-4. Clear all success/fail statistics entries of the circuit
-
-##### Reopen circuits
-When a queued request of a sample queue execution was not successful, the corresponding circuit is changed to status _open_ again. With the next execution of the [Switch open circuits to state half_open](#switch-open-circuits-to-state-half_open) task, the circuit will be changed
-to status _half_open_ again and another queue (related to this circuit) will be unlocked.
-
-##### Unlock queues
-When a circuit is unlocked, the queues related to this circuit will be unlocked. To not overwhelm the server by unlocking all queues at once, the queues are unlocked slowly.
-
-The unlocking of the queues can be configured with the _unlockQueues_ configuration property
-```json
-{
-  "unlockQueues": {
-    "enabled": true,
-    "interval": 10000
-  }
-}
-```
-The configuration includes the activation / deactivation of the queue unlocking as well as the interval [ms] to unlock the queues.
-
-**Note:** During the execution only 1 queue will be unlocked. Taken the configuration above, a queue is unlocked every 10s
-
-#### Redisques batch queue support
-Gateleen queue processing now supports batched queue messages produced by Redisques.
-
-Normally, Redisques sends queued items one by one to the queue processor. With batch queue support, Redisques can send multiple queued items in one event-bus message. Gateleen then merges these items and forwards them as one HTTP request.
-
-This is similar in purpose to packing, but it works at dequeue time.
-
-gateleen-packing packs incoming requests before they are queued. This feature handles queue items already dequeued by Redisques and lets Redisques deliver many queued items to Gateleen in one batch instead of one by one.
-##### Message format
-
-A batched queue message must contain:
-
-Note: non-payload properties are taken from the first queue item. Headers are therefore expected to be homogeneous across the batch. `Content-Length` from the base item is removed because the merged payload size differs.
-
-```json
-{
-  "batchQueue": true,
-  "queue": "my_queue",
-  "payload": [
-    {
-      "method": "PUT",
-      "uri": "/playground/server/tests/exp/item_2",
-      "headers": [],
-      "payload": "eyJrZXkiOiAidmFsdWUifQ=="
-    },
-    {
-      "method": "PUT",
-      "uri": "/playground/server/tests/exp/item_2",
-      "headers": [],
-      "payload": "eyJrZXkiOiAidmFsdWUifQ=="
+String heldQueue = "learn-java-held";
+queues.lockedEnqueue(write, heldQueue, "demo", accepted -> {
+    if (accepted) {
+        System.out.println("Write queued and held");
+    } else {
+        System.err.println("Check the queue and lock before retrying");
     }
-  ]
-}
-```
-When batchQueue is set to true, the queue processor treats payload as a JSON array of queue items.
-Batch queue processing supports JSON payloads only (each decoded item payload must be a JSON object).
-
-The processor:
-
-* Uses the first item as the base request.
-* Decodes each item’s Base64 payload.
-* Adds all decoded payloads into one JSON array.
-* Sends one HTTP request with the merged payload.
-
-Example of source data:
-```json
-[ 
-  {
-    "method":"PUT",
-    "uri":"/playground/server/tests/exp/item_2",
-    "headers":[],
-    "payload":"eyJrZXkiOiAidmFsdWUifQ=="
-  },
-  {
-    "method":"PUT",
-    "uri":"/playground/server/tests/exp/item_2",
-    "headers":[],
-    "payload":"eyJrZXkiOiAidmFsdWUifQ=="
-  },
-  {
-    "method":"PUT",
-    "uri":"/playground/server/tests/exp/item_2",
-    "headers":[],
-    "payload":"eyJrZXkiOiAidmFsdWUifQ=="
-  }
-]
+});
 ```
 
-Example merged HTTP request:
-```json
-{
-  "method" : "PUT",
-  "uri" : "/playground/server/tests/exp/item_2",
-  "headers" : [ ],
-  "payload" : "W3sia2V5IjoidmFsdWUifSx7ImtleSI6InZhbHVlIn0seyJrZXkiOiJ2YWx1ZSJ9XQ"
-}
-```
+After the callback reports success, run `queues.deleteLock(heldQueue).onFailure(Throwable::printStackTrace)` or DELETE `/playground/server/queuing/locks/learn-java-held`. Unlocking permits delivery. **Deleting queue items discards pending work.**
 
-Example of merged payload, data from base64 encoded data "W3sia2V5IjoidmFsdWUifSx7ImtleSI6InZhbHVlIn0seyJrZXkiOiJ2YWx1ZSJ9XQ"
+| Method | Completion and failure behavior |
+| --- | --- |
+| `enqueueFuture(HttpRequest, String queue)` | Returns `Future<Void>`. An `ok` reply completes it and an error reply fails it with the Redisques message. The current implementation reads the reply without checking for event bus failure, so a missing reply can leave the future pending. |
+| `lockedEnqueue(HttpRequest, String queue, String lockRequestedBy, Handler<Boolean>)` | Sends a single operation to lock and enqueue. The callback receives true on an `ok` reply and false on an error reply or event bus failure. |
+| `deleteLock(String queue)` | Returns `Future<Void>`. Fails on a failed event bus request or a non-`ok` reply. |
+| `deleteAllQueueItems(String queue, boolean unlock)` | Returns `Future<Void>`. Pass `false` to retain an existing lock, or `true` to request its removal too. Any reply completes the future, even an error reply. A failed event bus request fails it. Verify the queue contents separately. |
 
-```json
-[
-  {"key":"value"},
-  {"key":"value"},
-  {"key":"value"}
-]
-```
+For example, `queues.deleteAllQueueItems(heldQueue, false)` discards **every** pending item in the example queue while keeping it locked. Use this only when you intend to abandon the writes. See [QueueClientTest](src/test/java/org/swisspush/gateleen/queue/queuing/QueueClientTest.java) for reply handling.
 
+## Choose retry, expiry and duplicate behavior
 
+| Header | Example | Effect |
+| --- | --- | --- |
+| `X-Queue` | `learn-books` | Select a logical queue |
+| `X-Queue-Retry-404` | `0` | Stop retrying an HTTP 404 and remove the item |
+| `X-Queue-Retry-4xx` | `0` | Apply that policy to the 4xx class unless an exact header applies |
+| `X-Queue-Expire-After` | `120` | Queue lifetime in seconds, taking precedence over `X-Expire-After` |
+| `X-Client-Timestamp` | `2026-01-15T10:00:00Z` | Original send time for optional pre-enqueue expiry checks |
+| `X-Duplicate-Check` | `60` | Use a Redis duplicate check with a 60-second lifetime |
 
-### API
-To check the current circuit states or close some or all circuits, the API handled by [QueueCircuitBreakerHttpRequestHandler](src/main/java/org/swisspush/gateleen/queue/queuing/circuitbreaker/api/QueueCircuitBreakerHttpRequestHandler.java) can be used.
+### Queue retry configuration
 
-The following request examples will use a configured prefix of _/playground/server/queuecircuitbreaker/circuit/_
+The processor treats 2xx and 409 as complete. For other HTTP statuses [QueueRetryUtil](src/main/java/org/swisspush/gateleen/queue/queuing/QueueRetryUtil.java) reads the exact status header before the class header. **Only 0 stops retrying.** A nonzero number does not impose a retry count. Missing or invalid values leave retrying enabled. Pending failures can block later work in that queue.
 
-#### Get status of a single circuit
-To get the status of a single circuit use
+A retrying [HTTP forwarder](../gateleen-routing/README_routing.md#request-retries) consumes its own attempts before reporting a result to the queue. For example, two extra forwarding retries can produce three backend calls per delivery attempt. Design writes to tolerate repeated delivery.
 
-> GET /playground/server/queuecircuitbreaker/circuit/myCircuitHash/status
+### Dropping expired requests
 
-The result will be a json object with the circuit status like the example below
+- With `enqueueExpiredRequest=false`, direct and packed requests can be dropped **before** enqueueing. [ExpiryCheckHandler](../gateleen-core/src/main/java/org/swisspush/gateleen/core/util/ExpiryCheckHandler.java) compares elapsed time with the queue lifetime or the resource lifetime fallback. For example, `X-Client-Timestamp: 2026-01-15T10:00:00Z` with `X-Queue-Expire-After: 60` expires at 10:01:00Z. An absent or unparseable client timestamp skips this early check. Both handlers use the public static `QueuingHandler.isRequestExpired(MultiMap headers)`. The playground uses the constructors that enqueue by default.
+- Direct early drops default to 202. Change this with the `QueuingHandler` constructor that takes a `RequestQueue`, `enqueueExpiredRequest` and `expiredRequestStatusCode`. The `MonitoringHandler` overload with a status code always enqueues expired requests, so its code is never used. [Packed items](../gateleen-packing/README_packing.md) are checked individually and only the expired ones are dropped.
+- During processing, each item is checked against its stored `queueTimestamp`. An expired item is skipped. Use [ResourceQueueExpiryTest](../gateleen-test/src/test/java/org/swisspush/gateleen/queue/expiry/ResourceQueueExpiryTest.java) to distinguish queue lifetime from [storage lifetime](../gateleen-core/README_core.md).
+
+[DuplicateCheckHandler](src/main/java/org/swisspush/gateleen/queue/duplicate/DuplicateCheckHandler.java) uses the request URI and body to build its Redis key. A duplicate detected during the configured interval also receives 202 without another enqueue. Requests that differ only in headers can share that key.
+
+## Queue splitter
+
+Split independent work into subqueues when one queue cannot drain fast enough. Separate subqueues can progress concurrently, so avoid splitting requests that require one global order. [QueueSplitterImpl](src/main/java/org/swisspush/gateleen/queue/queuing/splitter/QueueSplitterImpl.java) selects a configured match before considering a header-driven split. [NoOpQueueSplitter](src/main/java/org/swisspush/gateleen/queue/queuing/splitter/NoOpQueueSplitter.java) leaves names unchanged.
+
+### Static and request-based rules
+
+The playground uploads [queueSplitters](../gateleen-playground/src/main/resources/playground/server/admin/v1/queueSplitters) to `/playground/server/admin/v1/queueSplitters`. PUT a complete document matching the [schema](src/main/resources/gateleen_queue_splitter_configuration_schema) to change it. Each key is a regex that must match the whole queue name. Each rule needs `postfixFromStatic` or `postfixFromRequest` and may add `postfixDelimiter` and a free-text `description`. This example shows two independent rules.
 
 ```json
 {
-  "status": "closed"
-}
-```
-
-#### Get information of a single circuit
-To get the information of a single circuit use
-> GET /playground/server/queuecircuitbreaker/circuit/myCircuitHash
-
-The result will be a json object with the circuit information like the example below
-
-```json
-{
-  "status": "closed",
-  "info": {
-    "failRatio": 15,
-    "metric": "server-tests",
-    "circuit": "/playground/server/tests/(.*)"
+  "learn-static": {"postfixFromStatic": ["A", "B"]},
+  "learn-user-[a-z]+": {
+    "postfixDelimiter": "_",
+    "postfixFromRequest": {
+      "url": ".*/books/([^/]+)",
+      "header": "x-rp-deviceid"
+    }
   }
 }
 ```
 
-#### Get information of all circuits
-To get the information of all circuits use either
-> GET /playground/server/queuecircuitbreaker/circuit/
+- [Static splitting](src/main/java/org/swisspush/gateleen/queue/queuing/splitter/executors/QueueSplitExecutorFromStaticList.java) cycles through `learn-static-A` and `learn-static-B`. The default delimiter is `-`.
+- [Request splitting](src/main/java/org/swisspush/gateleen/queue/queuing/splitter/executors/QueueSplitExecutorFromRequest.java) appends URL capture groups in order, followed by the header if present. Queue `learn-user-demo`, path `/playground/books/2` and device ID `desk` give `learn-user-demo_2_desk`. Either source may be configured alone.
+- With no matching configured rule, `X-Static-Queue-Count: 3` creates a round-robin split with suffixes `-Q1` to `-Q3`. Counts below two disable that dynamic split. The handler caches the choice per queue and expires it after 24 hours without access. See [QueueSplitterImplTest](src/test/java/org/swisspush/gateleen/queue/queuing/splitter/QueueSplitterImplTest.java).
 
-or
+## Redisques batch delivery
 
-> GET /playground/server/queuecircuitbreaker/circuit/_all
+[QueueProcessorTest](src/test/java/org/swisspush/gateleen/queue/queuing/QueueProcessorTest.java) demonstrates the internal event bus format. This feature combines items **at dequeue time**. For incoming HTTP batching use `X-Packed` instead.
 
-The result will be a json object with the information of all circuits like the example below
+Each queue item is a serialized JSON string. The message's `payload` is itself the encoded array of those strings. The following Vert.x example constructs a batch of two items with identical destinations. The Base64 value decodes to `{"key":"value"}`.
 
-```json
-{
-  "myCircuitHash": {
-    "infos": {
-      "failRatio": 15,
-      "metric": "server-tests",
-      "circuit": "/playground/server/tests/(.*)"
-    },
-    "status": "closed"
-  },
-  "anotherCircuitHash": {
-    "infos": {
-      "failRatio": 90,
-      "circuit": "/playground/some/backend/(.*)"
-    },
-    "status": "open"
-  }
-}
+```java
+String item = new JsonObject()
+    .put("method", "PUT")
+    .put("uri", "/playground/learn/batch")
+    .put("headers", new JsonArray())
+    .put("payload", "eyJrZXkiOiJ2YWx1ZSJ9")
+    .put("queueTimestamp", System.currentTimeMillis())
+    .encode();
+JsonObject batch = new JsonObject()
+    .put("batchQueue", true)
+    .put("queue", "learn-batch")
+    .put("payload", new JsonArray().add(item).add(item).encode());
 ```
 
-#### Close a single circuit
-To close a single circuit use
-> PUT /playground/server/queuecircuitbreaker/circuit/myCircuitHash/status
-
-with the request body below
+The processor removes expired items first. If none remain it acknowledges the message without making an HTTP request. Otherwise it uses the first remaining item's method, URI and headers, removes the original Content-Length and combines the decoded **JSON objects** into the following HTTP body. If any decoded payload is not a JSON object, the whole message gets an error reply and no request is sent. Keep request metadata consistent across a batch.
 
 ```json
-{
-  "status": "closed"
-}
+[{"key":"value"},{"key":"value"}]
 ```
 
-#### Close all circuits
-To close all circuits use
-> PUT /playground/server/queuecircuitbreaker/circuit/_all/status
+## Queue circuit breaker
 
-with the request body below
+The circuit breaker can suspend delivery to a failing route while other queues progress. [Rule mapping](src/main/java/org/swisspush/gateleen/queue/queuing/circuitbreaker/util/QueueCircuitBreakerRulePatternToCircuitMapping.java) derives a circuit identifier from the routing rule pattern. The queue name and the circuit identifier are different. Inspect the API to find the relevant identifier.
 
-```json
-{
-  "status": "closed"
-}
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: Minimum samples and error threshold reached
+    OPEN --> HALF_OPEN: Periodic check
+    HALF_OPEN --> CLOSED: Sample succeeds
+    HALF_OPEN --> OPEN: Sample fails
 ```
 
-### Configuration
-The QCB can be configured to match the individual needs. To setup the configuration path, configure the [QueueCircuitBreakerConfigurationResourceManager](src/main/java/org/swisspush/gateleen/queue/queuing/circuitbreaker/configuration/QueueCircuitBreakerConfigurationResourceManager.java) with the desired path.
+| State | What happens to queued work |
+| --- | --- |
+| CLOSED | Delivery proceeds. Statistics can be updated after each processed request. |
+| OPEN | The processor returns an error to Redisques without calling the target. Affected queues are locked. |
+| HALF_OPEN | Each `unlockSampleQueues` run releases one sample queue per half-open circuit, the one unlocked least recently. Success closes the circuit and failure reopens it. |
+
+Closing a circuit, whether by a successful sample or the API, sets its `failRatio` to 0, clears its success and failure statistics and schedules all its locked queues for release. The `unlockQueues` task then releases **one queue per run**, so 100 queues at a 10000 ms interval take about 17 minutes.
+
+### Configuration and recovery
+
+The [playground configuration](../gateleen-playground/src/main/resources/playground/server/admin/v1/circuitbreaker) under `/playground/server/admin/v1/circuitbreaker` enables checks, statistics and all three recovery tasks. The [schema](src/main/resources/gateleen_queue_schema_circuitBreakerConfiguration) requires a complete document. Each task object contains `enabled` and `interval` in milliseconds. In your own server, choose the configuration URI when you create the manager and pass it to `QueueCircuitBreakerImpl`.
 
 ```java
 new QueueCircuitBreakerConfigurationResourceManager(vertx, storage, SERVER_ROOT + "/admin/v1/circuitbreaker");
 ```
-The following configuration properties are available:
 
-| Property | Default value | Description |
-|----------|---------------|-------------|
-| circuitCheckEnabled | false | Defines whether the circuit should be checked during the processing of the queued request. Set this to false to disable the Queue Circuit Breaker functionality |
-| statisticsUpdateEnabled | false | Defines whether the statistics of a circuit should be updated during the processing of the queued request |
-| errorThresholdPercentage | 90 | The threshold value [%] which must be reached to open a circuit |
-| entriesMaxAgeMS | 86400000 ms (24h) | The maximum age of fail/success statistics entries to respect to calculate the failRatio |
-| minQueueSampleCount | 100 | The minimum amount of statistics entries (unique uniqueRequestIDs) to reach before status can be changed. Since queues must respect the order of the queue items to process, this property can be seen as **minimum amount of distinct queues active per circuit** |
-| maxQueueSampleCount | 5000 | The maximum amount of statistics entries (unique uniqueRequestIDs) to keep |
-| openToHalfOpen.enabled | false | Defines whether the periodic task to change _open_ circuits to _half_open_ circuits should be enabled |
-| openToHalfOpen.interval | 120000 ms (120s) | Defines the interval for the periodic task to change _open_ circuits to _half_open_ circuits when enabled |
-| unlockQueues.enabled | false | Defines whether the periodic task to unlock queues should be enabled |
-| unlockQueues.interval | 10000 ms (10s) | Defines the interval for the periodic task to unlock queues when enabled. Only 1 queue will be unlock in a single task execution |
-| unlockSampleQueues.enabled | false | Defines whether the periodic task to unlock a sample queue for each circuit with status _half_open_ should be enabled |
-| unlockSampleQueues.interval | 120000 ms (120s) | Defines the interval for the periodic task to unlock a sample queue for each circuit with status _half_open_ when enabled |
+| Property | Library default | Playground | Meaning |
+| --- | --- | --- | --- |
+| `circuitCheckEnabled` | false | true | Check the circuit before delivery |
+| `statisticsUpdateEnabled` | false | true | Record processing results |
+| `errorThresholdPercentage` | 90 | 99 | Failure percentage required to open |
+| `entriesMaxAgeMS` | 86400000 | 43200000 | Age limit for observations |
+| `minQueueSampleCount` | 100 | 4 | Minimum samples for opening |
+| `maxQueueSampleCount` | 5000 | 2500 | Limit on retained samples, applied separately to successes and failures |
+| `openToHalfOpen` | off, 120000 | on, 120000 | Move open circuits to half-open |
+| `unlockSampleQueues` | off, 120000 | on, 120000 | Release recovery samples |
+| `unlockQueues` | off, 10000 | on, 10000 | Gradually release queues after closure |
 
+With four distinct recent failures and no successes, the playground's sample count and 99% threshold are both met. Repeated attempts with the same request ID do not necessarily add distinct samples. The implementation uses `x-rp-unique_id` or falls back to the URI. Size the window for the expected rate of distinct requests and the backlog you can tolerate. See [statistics updates](src/main/resources/circuitbreaker_update.lua) and [recovery tasks](src/main/java/org/swisspush/gateleen/queue/queuing/circuitbreaker/impl/QueueCircuitBreakerImpl.java).
 
-An example Queue Circuit Breaker configuration would look like this:
+For example, suppose a server fails at about 10000 active queues and normally has 2000. If a backend fed by 600 requests per minute goes down, the server has about 13 minutes. A reasonable configuration would be:
 
-```json
-{
-  "circuitCheckEnabled": true,
-  "statisticsUpdateEnabled": true,
-  "errorThresholdPercentage": 99,
-  "entriesMaxAgeMS": 86400000,
-  "minQueueSampleCount": 100,
-  "maxQueueSampleCount": 5000,
-  "openToHalfOpen": {
-    "enabled": true,
-    "interval": 120000
-  },
-  "unlockQueues": {
-    "enabled": true,
-    "interval": 10000
-  },
-  "unlockSampleQueues": {
-    "enabled": true,
-    "interval": 120000
-  }
-}
+- `entriesMaxAgeMS` of 300000 (5 minutes), about half of that survival time.
+- `maxQueueSampleCount` of 4000, which exceeds the distinct requests expected for one route within the window.
+- `errorThresholdPercentage` of 80 to make the breaker less aggressive.
+
+### Inspect and close circuits
+
+The [circuit API](src/main/java/org/swisspush/gateleen/queue/queuing/circuitbreaker/api/QueueCircuitBreakerHttpRequestHandler.java) listens on port 7013 in the playground. The [routing rules](../gateleen-playground/src/main/resources/playground/server/admin/v1/routing/rules) forward the following requests through port 7012. First list the circuits and use a **top-level key** from the JSON response as `<id>`. A new playground can return `{}`.
+
+```sh
+circuits=http://localhost:7012/playground/server/queuecircuitbreaker/circuit
+curl -sS "$circuits/_all"
 ```
-#### How to find appropriate configuration values
-Finding the right configuration values can be difficult. Several parameters have to be respected like for example:
-* How many Queues is the server able to handle before it explodes
-* How many Requests are expected for a single endpoint
-* How sensitive should the Queue Circuit Breaker act
 
-Given these parameters, a sample configuration could be made with the following calculations / thoughts:
+| Method and suffix | Result |
+| --- | --- |
+| GET `/_all` | JSON object keyed by circuit ID. Each entry can include `status` and `infos`. |
+| GET `/<id>` | One circuit's `status` and `info`. `info` can contain `failRatio`, `circuit` (the routing rule pattern) and `metricName`, depending on the stored statistics. |
+| GET `/<id>/status` | A single status, for example `{"status":"closed"}`. Other states are `open` and `half_open`. |
+| PUT `/<id>/status` | Close one circuit with `{"status":"closed"}`. Success returns 200 with an empty body. |
+| PUT `/_all/status` | Close **all** circuits with the same body. This affects unrelated queues too. |
+| GET `/_all/status` | Returns 405. Use GET `/_all` to inspect all states. |
 
-**Given:** The server has a maximum capacity of 10'000 active queues (before exploding ;-))
-**Given:** The average load of the server is about 2000 active queues
+The direct listener also accepts `GET http://localhost:7013/playground/server/queuecircuitbreaker/circuit` without a suffix. Use `/_all` through port 7012 because the proxy rule requires a slash after `circuit`.
 
-**Assumption:** An endpoint (backend) goes down which normally is used by about 600 queues per minute
+Check that the backend has recovered before requesting closure. An invalid status body returns 400 and a request to set `open` or `half_open` returns 403. Read failures reported by storage can produce 404. [Redis storage](src/main/java/org/swisspush/gateleen/queue/queuing/circuitbreaker/impl/RedisQueueCircuitBreakerStorage.java) treats missing state as `closed`, so a status lookup alone cannot establish that a circuit exists. A failed event bus request gives 500.
 
-Without the Queue Circuit Breaker opening any circuits, the time to live of the server can be calculated as follows:
-* 600 req/m => The Server will be dead in approximately 13 minutes having 9'800 active queues
-* 650 req/m (+15%) => The Server will be dead in approximately 12 minutes having 9'800 active queues
-* 1000 req/m => The Server will be dead in approximately 8 minutes having 10'000 active queues
+### Circuit breaker event bus API
 
-Based on these calculations, the following configuration values are arguable:
+Constructing [QueueCircuitBreakerHttpRequestHandler](src/main/java/org/swisspush/gateleen/queue/queuing/circuitbreaker/api/QueueCircuitBreakerHttpRequestHandler.java) registers a **local** consumer at `gateleen.queue-circuit-breaker.http-request-api`. Send a Vert.x request on the same instance. Use [QueueCircuitBreakerAPI](src/main/java/org/swisspush/gateleen/queue/queuing/circuitbreaker/api/QueueCircuitBreakerAPI.java) to build the JSON message. Both classes are in `org.swisspush.gateleen.queue.queuing.circuitbreaker.api`.
 
-##### entriesMaxAgeMS
-300000 [ms] => 5 minutes. This value is approximately half the time the server will survive without opening the circuit.
-
-##### maxQueueSampleCount
-4000 => This value is based on the expected request count for a single endpoint. Make sure that this value can hold more requests than with the _entriesMaxAgeMS_ are respected. In this case the _entriesMaxAgeMS_ is 5 minutes. So there are less than 4000 requests expected over 5 minutes for a single endpoint.
-
-##### errorThresholdPercentage
-80% This value can be chosen as wished. In this case the Queue Circuit Breaker should not act too agressive.
-
-The other configuration values are not very critical and therefore not mentioned here.
-
-### Log Queue Circuit Breaker configuration changes
-To log the payload of changes to the Queue Circuit Breaker configuration, the [RequestLogger](../gateleen-core/src/main/java/org/swisspush/gateleen/core/logging/RequestLogger.java) can be used.
-
-Make sure to instantiate the [RequestLoggingConsumer](../gateleen-logging/src/main/java/org/swisspush/gateleen/logging/RequestLoggingConsumer.java) by calling
-                                                                                                  
 ```java
-RequestLoggingConsumer requestLoggingConsumer = new RequestLoggingConsumer(vertx, loggingResourceManager);
-```
-
-To enable the logging of the Queue Circuit Breaker configuration changes, make sure the url to the routing rules is enabled in the logging resource.
-
-Example:
-
-```json
-{
-  "headers": [],
-  "payload": {
-    "filters": [
-      {
-        "url": "/playground/server/admin/v1/circuitbreaker",
-        "method": "PUT"
-      }
-    ]
-  }
-}
-```
-Also you have to enable the logging on the [QueueCircuitBreakerConfigurationResource](src/main/java/org/swisspush/gateleen/queue/queuing/circuitbreaker/configuration/QueueCircuitBreakerConfigurationResource.java) by calling
-```java
-queueCircuitBreakerConfigurationResourceManager.enableResourceLogging(true);
-```
-
-### Micrometer metrics
-The Queue Circuit Breaker feature is monitored with micrometer. The following metrics are available:
-* gateleen_circuitbreaker_status
-  * 0 = closed, 1 = half_open, 2 = open
-* gateleen_circuitbreaker_failratio
-
-An Additional tag called `metricName` is provided to identify the related routing rule.
-
-Example metrics:
-
-```
-# HELP gateleen_circuitbreaker_status Status of the circuit, 0=CLOSED, 1=HALF_OPEN, 2=OPEN
-# TYPE gateleen_circuitbreaker_status gauge
-gateleen_circuitbreaker_status{metricName="logininfo-v1-devices",} 0.0
-gateleen_circuitbreaker_status{metricName="workinfo-v1-trash",} 0.0
-gateleen_circuitbreaker_status{metricName="delegates-rule",} 1.0
-# HELP gateleen_circuitbreaker_failratio Fail ratio of the circuit in percentage
-# TYPE gateleen_circuitbreaker_failratio gauge
-gateleen_circuitbreaker_failratio{metricName="logininfo-v1-devices",} 50.0
-gateleen_circuitbreaker_failratio{metricName="workinfo-v1-trash",} 50.0
-gateleen_circuitbreaker_failratio{metricName="delegates-rule",} 0.0
-```
-
-To enable the metrics, create a `QueueCircuitBreakerMetricsCollector` instance with a `metricCollectionIntervalSeconds` configuration value.
-
-Example:
-```java
-new QueueCircuitBreakerMetricsCollector(vertx, lock, queueCircuitBreakerStorage, meterRegistry, exceptionFactory, 10);
-```
-
-## Queue Splitter
-In case there are queues with a large number of queue items to process there is the option to configure these queues to split into sub-queues.
-The split is implemented dispatching the incoming request in one of the sub-queues (so the split is always active). Don't use the queue splitting feature when queue items from a queue have to be in cronological order (requests in sub-queues are processed in parallel).
-
-Queue splitters are configured together (for example in admin/v1/queueSplitters), each splitter configuration is composted of three parts:
-* name: regex used to match the queue name of the incoming requests
-* postfix rule: rule used to generate the postfix to append to the initial queue name
-* postfixDelimiter: Optional delimiter value to add between queue name and postfix. When not configured, _-_ is used
-
-There are three types of postfix rules:
-* static
-* based on request
-* request header
-
-### Static postfix rule
-In the rule all postfixes for splitting are listed. Here is an example of splitter configuration with static postfix rule:
-```json
-"queue-static": {
-        "description": "Simple static splitter",
-        "postfixFromStatic": [
-            "A",
-            "B",
-            "C",
-            "D"
-        ]
-    }
-```
-In this case the splitter is applied only if the queue in the request is 'queue-static' and the splitting is done distributing uniformly the requests in the sub-queues 'queue-static-A', 'queue-static-B', 'queue-static-C' and 'queue-static-D'.
-
-### Postfix rule based on request
-Request header to use as postfix and/or the regex to extract parts from the url can be defined in the _postfixFromRequest_ property. Here are two examples:
-```json
-    "queue-header-[a-z]+": {
-        "description": "Simple splitter with request header",
-        "postfixDelimiter": "+",
-        "postfixFromRequest": {
-            "header": "x-rp-deviceid"
+String address = QueueCircuitBreakerHttpRequestHandler.HTTP_REQUEST_API_ADDRESS;
+vertx.eventBus().<JsonObject>request(address, QueueCircuitBreakerAPI.buildGetAllCircuitsOperation())
+    .onSuccess(message -> {
+        JsonObject reply = message.body();
+        if ("ok".equals(reply.getString("status"))) {
+            System.out.println(reply.getJsonObject("value").fieldNames());
+        } else {
+            System.err.println(reply.getString("message"));
         }
-    },
-    "queue-path-[a-z]+": {
-        "description": "Simple splitter with request url matching",
-        "postfixDelimiter": "_",
-        "postfixFromRequest": {
-            "url": ".*/path1/(.*)/.*"
-        }
-    }
+    })
+    .onFailure(error -> System.err.println(error.getMessage()));
 ```
 
-### Request header
-Request header _number_of_static_queues_ to use as property to set how many sub-queue to use, the number must large and equal to 2, Here are an examples:
-```text
-"number_of_static_queues": "5"
+The example prints known circuit IDs. Use one of those IDs for `id` below. Operations with an ID send it in `payload.circuit`. The two operations that affect all circuits omit `payload`.
+
+| Operation | Builder on `QueueCircuitBreakerAPI` | Successful reply |
+| --- | --- | --- |
+| `getAllCircuits` | `buildGetAllCircuitsOperation()` | `value` contains the same object as GET `/_all` |
+| `getCircuitInformation` | `buildGetCircuitInformationOperation(id)` | `value` contains `status` and `info` |
+| `getCircuitStatus` | `buildGetCircuitStatusOperation(id)` | `value.status` is the circuit state |
+| `closeCircuit` | `buildCloseCircuitOperation(id)` | `{"status":"ok"}` |
+| `closeAllCircuits` | `buildCloseAllCircuitsOperation()` | `{"status":"ok"}` after requesting closure for every circuit |
+
+For example, `buildGetCircuitStatusOperation("example-id")` produces this request. Replace `example-id` with a real ID.
+
+```json
+{"operation":"getCircuitStatus","payload":{"circuit":"example-id"}}
 ```
 
-In both cases the splitter is applied to all the queues matching the name regex.
+A successful reply for a closed circuit is `{"status":"ok","value":{"status":"closed"}}`. The outer `status` describes the request. The inner `status` describes the circuit. Unsupported operations and storage errors return `{"status":"error","message":"..."}` through the success callback. A timeout or missing consumer goes to `onFailure`. See [event bus tests](src/test/java/org/swisspush/gateleen/queue/queuing/circuitbreaker/api/QueueCircuitBreakerHttpRequestHandlerTest.java).
 
-In first case the value of the header 'x-rp-deviceid' is added. A queue with name 'queue-header-test' and with a request header 'x-rp-deviceid' valued 'A1B2C3D4' the request is splitted in the sub-queue 'queue-header-test+A1B2C3D4'.
-For the second case the matching parts of the request url are added. A queue with name 'queue-path-test' and with the url ending with .../path1/path2/path3 the request is splitted in the sub-queue 'queue-path-test_path2'.
+### Metrics and auditing
 
-### Splitter implementation
-The evaluation of splitting for a queue is defined in the interface [QueueSplitter](../gateleen-queue/src/main/java/org/swisspush/gateleen/queue/queuing/splitter/QueueSplitter.java) with two implementations: [QueueSplitterImpl](../gateleen-queue/src/main/java/org/swisspush/gateleen/queue/queuing/splitter/QueueSplitterImpl.java) (to execute the splitters configured) and [NoOpQueueSplitter](../gateleen-queue/src/main/java/org/swisspush/gateleen/queue/queuing/splitter/NoOpQueueSplitter.java) (no splitter).
-For each splitter configured is created either an instance of [QueueSplitExecutorFromStaticList](../gateleen-queue/src/main/java/org/swisspush/gateleen/queue/queuing/splitter/executors/QueueSplitExecutorFromStaticList.java) (for the case of static postfix rule) or an instance of [QueueSplitExecutorFromRequest](../gateleen-queue/src/main/java/org/swisspush/gateleen/queue/queuing/splitter/executors/QueueSplitExecutorFromRequest.java) (for the case of postfix rule based on request).
+[QueueCircuitBreakerMetricsCollector](src/main/java/org/swisspush/gateleen/queue/queuing/circuitbreaker/monitoring/QueueCircuitBreakerMetricsCollector.java) exports `gateleen_circuitbreaker_status` (0 closed, 1 half-open, 2 open) and `gateleen_circuitbreaker_failratio` (percentage), tagged by the routing rule's `metricName`. Set `metricName` on the routing rules to tell circuits apart. The constructor interval is in seconds.
+
+```java
+new QueueCircuitBreakerMetricsCollector(
+    vertx, lock, queueCircuitBreakerStorage, meterRegistry, exceptionFactory, 10);
+```
+
+For configuration changes, enable `enableResourceLogging(true)` on [QueueCircuitBreakerConfigurationResourceManager](src/main/java/org/swisspush/gateleen/queue/queuing/circuitbreaker/configuration/QueueCircuitBreakerConfigurationResourceManager.java) and add a [logging](../gateleen-logging/README_logging.md) filter for PUT on `/playground/server/admin/v1/circuitbreaker`.
