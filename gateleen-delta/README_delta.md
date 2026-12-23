@@ -1,76 +1,47 @@
 # gateleen-delta
-With the delta feature a client is able to track the changes in a collection and load only the difference (delta) between the data already downloaded 
-and the data in the server storage.
 
-Having large collections, this feature is useful to minimize the the amount of transferred data. 
+Use delta reads to synchronize a collection without downloading every item again. Writers opt in on each PUT. Each reader keeps its own last update ID for that collection.
 
-## PUT resources with the delta URL param
-To enable the delta feature for a resource, the X-Delta header must be provided in the PUT request.
-> X-Delta: auto
+## Follow two writes
 
-This header tells gateleen to assign an \<update_id\> to this resource. On every further PUT request (with X-Delta: auto) the \<update_id\> will be updated.
+Start the [playground](../README.md#run-the-playground). Use a fresh collection so existing untracked resources do not affect the result.
 
-**Important:** The request header _X-Expire-After_ ([see chapter Headers](../README.md)) should also be provided. This is cause the delta metadata is not hold together with the rest-storage data.
-When no positive _X-Expire-After_ value is provided, the delta information is lost after a short time (eg. 20 days).
-This leads to the situation, where a request with delta information can lead to a wrong result, because the resources with no delta information, will also be returned. 
-
-## GET resources with the delta URL param
-To enable the delta feature for consuming resources, the _delta_ URL param is used.
-> GET /gateleen/resources/res**?delta=\<update_id\>**
-
-| _delta_ param value   | Description                              | delta information in response header |
-|:---------------------:| :--------------------------------------- | :-----------------------------------:|
-| | Requests without the _delta_ parameter will return the whole collection | no |
-| 0 | Requests with the _delta_ parameter set to 0 (zero) will return the whole collection | yes |
-| \<update_id\> | Requests with the _delta_ parameter set to an \<update_id\> (greater than zero) will only return the resources updated after this \<update_id\> | yes |
-
-### Delta information in response header
-When delta information is returned in the response, it's done with the X-Delta header.
-> X-Delta: \<update_id\>
-
-This header value contains the \<update_id\> of the last updated resource in the returned collection.
-
-## Usage
-The following diagram shows the usage of the delta feature having some Backend putting resources (Item 1, Item 2, ..., Item 7) in a sequence in the storage:
-
+```sh
+url=http://localhost:7012/playground/learn/editions
+curl -i -X PUT -H 'Content-Type: application/json' -H 'X-Delta: auto' \
+  -H 'X-Expire-After: 3600' -d '{"edition":1}' "$url/dune"
+curl -i "$url/?delta=0"
 ```
-|'''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''|
-|         +--------+                                         +--------+   |
-|         |Client 1|                                         |Client 2|   |
-|         +--------+                                         +------+-+   |
-|          |       |                                          |     |     |
-|          |       |                                          |     |     |
-|   GET delta=3    |                                          |     |     |
-|   Return delta=7 |    +-----------------------+             |     |     |
-|          |       |    |Gateleen KeyValue Store|             |     |     |
-|          |       |    |-----------------------|             |     |     |
-|          |       |    |    +-+ Item 7 +-+ <---|-4------------     |     |
-|          |       --3--|--> | | Item 6 +-+     |    GET delta=5    |     |
-|          |            |    | | Item 5 +-+     |    Return delta=7 |     |
-|          |            |    +-+ Item 4 | |     |                   |     |
-|          |            |    +-+ Item 3 | | <-----2------------------     |
-|          ----------1-----> | | Item 2 | |     |        GET delta=0      |
-|  GET delta=0          |    +-+ Item 1 +-+     |        Return delta=5   |
-|  Return delta=3       +-----------------------+                         |
-|                                 /|\                                     |
-|                                  |  PUT Sequence                        |
-|                              +-------+                                  |
-|                              |Backend|                                  |
-|                              +-------+                                  |
-`-------------------------------------------------------------------------'
+
+Read the numeric `X-Delta` response header. Suppose it was `41`. Use **your** value below. A second read before any changes should give an empty list of changes. After the next PUT, the same query should include `dune` and return a newer update ID.
+
+```sh
+cursor=41
+curl -i "$url/?delta=$cursor"
+curl -i -X PUT -H 'Content-Type: application/json' -H 'X-Delta: auto' \
+  -H 'X-Expire-After: 3600' -d '{"edition":2}' "$url/dune"
+curl -i "$url/?delta=$cursor"
+curl -sS "$url/dune"
 ```
-| Step | Description | 
-|:----:| :---------- |
-| 1 | Client 1 invokes a request to the resource storage with delta=0 which means it would like to retrieve everything currently available below the requested update ID within the servers resource storage. The returned delta value is 3 |
-| 2 | Client 2 invokes as well the same request to retrieve all available information. The returned delta value is 5 |
-| 3 | Client 1 retrieves all resources which are newer than it's last returned delta=3. The returned delta value is 7 |
-| 4 | Client 2 retrieves all resources which are newer than it's last returned delta=5. The returned delta value is 7 |
 
-## Redis Cluster configuration
-By default, `DeltaHandler` uses `ClusterSafeMget` for delta metadata lookups. This splits a multi-key lookup by Redis Cluster hash slot, which is required by Redis Cluster and AWS MemoryDB.
+Save the new cursor after processing the response. Another reader can continue from its own earlier value. To include the changed documents in one response, see [expansion](../gateleen-expansion/README_expansion.md) and [ExpandDeltaTest](../gateleen-test/src/test/java/org/swisspush/gateleen/expansion/ExpandDeltaTest.java).
 
-For standalone Redis, construct `DeltaHandler` with `useClusterSafeMget` set to `false` using the eight-argument constructor. Delta lookups then use a single native Redis `MGET`, avoiding the per-slot request overhead. Do not disable this option when the configured Redis service is a cluster.
+## Interpret the response
 
-## Delta requests handled by the backend
-The delta feature can be implemented by backends themselves. To pass those requests directly to the backend without storing the \<update_id\> in gateleen, the following request header can be provided:
-> x-delta-backend: true
+| GET parameter | Meaning |
+| --- | --- |
+| No `delta` | Ordinary collection read without Gateleen delta tracking |
+| `delta=0` | Initial list plus an update ID in `X-Delta` |
+| `delta=41` | Names whose stored update IDs exceed 41, plus entries without usable metadata |
+
+`X-Delta` holds the highest stored update ID among the collection's current items. Use it as the next `delta` value.
+
+[DeltaHandler](src/main/java/org/swisspush/gateleen/delta/DeltaHandler.java) filters the **current** collection. A removed name is no longer in that list. Reconcile against a full listing when deletions matter. An untracked item can recur even when unchanged. Include `X-Delta: auto` on subsequent writes too.
+
+Delta metadata is stored separately in Redis. A positive `X-Expire-After` in seconds lets it expire alongside the resource. Without an expiry header, the handler does not set a TTL on the metadata key. Check [resource expiry](../gateleen-core/README_core.md) and any routing header transformations when investigating repeated entries.
+
+## Deployment choices
+
+- The playground constructs the handler with `rejectLimitOffsetRequests=true`. Combining a local delta read with `limit` or `offset` returns 400. [OffsetTest](../gateleen-test/src/test/java/org/swisspush/gateleen/delta/OffsetTest.java) exercises a different configuration.
+- For a backend implementing delta reads, set `deltaOnBackend` on the [routing rule](../gateleen-routing/README_routing.md). The `x-delta-backend` header also bypasses local GET processing. Gateleen sets it internally to avoid processing its own request twice.
+- By default [ClusterSafeMget](../gateleen-core/src/main/java/org/swisspush/gateleen/core/redis/ClusterSafeMget.java) splits metadata reads by Redis Cluster hash slot. Keep that setting for a cluster. With standalone Redis, the eight-argument constructor's last flag `useClusterSafeMget=false` selects a single MGET.

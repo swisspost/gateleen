@@ -1,80 +1,50 @@
 # gateleen-user
 
-### User profile
-The user profile containing user specific information is stored on the server. A basic user profile with the minimal information looks like this:
+A user profile combines stored preferences, selected proxy headers and defaults from role profiles. [UserProfileHandler](src/main/java/org/swisspush/gateleen/user/UserProfileHandler.java) can create or enrich a profile during a GET. A PUT merges submitted fields into the stored profile.
 
-**/gateleen/server/users/v1/dummyUser/profile**
-```json
-{
-  "lang": "de",
-  "mail": "unknown",
-  "department": "unknown",
-  "personalNumber": "unknown"
-}
+## Save a preference
+
+Run on the [local playground](../gateleen-playground/README_playground.md) with a new example user. Use the same user ID in the URI and the proxy header.
+
+```sh
+profile=http://localhost:7012/playground/server/users/v1/learn-user/profile
+curl -sS -H 'x-rp-usr: learn-user' -H 'x-rp-lang: F' "$profile"
+curl -i -X PUT -H 'Content-Type: application/json' -H 'x-rp-usr: learn-user' \
+  -d '{"spn":"books"}' "$profile"
+curl -sS -H 'x-rp-usr: learn-user' "$profile"
 ```
-To add more properties but still have control over what properties are allowed in the profile the **UserProfileConfiguration** was introduced.
 
-#### UserProfileConfiguration
-The **UserProfileConfiguration** is a configuration object that can be used to define the properties that are allowed in the user profile. 
-It can be used to restrict the properties that can be set in the user profile and to define default values for certain properties.
+Look for `lang` set to `fr` on the first read and `spn` set to `books` on the last. A new profile uses `x-rp-lang` or the first supported `Accept-Language` value and falls back to `de`. Missing details such as mail, department or personalNumber can appear as `unknown`. An invalid JSON update returns 400. DELETE removes the stored profile, so another GET can recreate it.
 
-Use `UserProfileConfiguration.create()` for a convenient way to create a new instance of the **UserProfileConfiguration**.
+## Choose which fields to store
 
-Example:
+[RunConfig.buildUserProfileConfiguration](../gateleen-runconfig/src/main/java/org/swisspush/gateleen/runconfig/RunConfig.java) defines the playground's URI pattern, role root, allowed names and header mappings. Client names include `tour`, `zip`, `context`, `contextIsDefault`, `passkeyChanged`, `volumeBeep`, `torchMode` and `spn`. Unknown incoming fields are filtered. Setting `removeNotAllowedProfileProperties(true)` also marks disallowed submitted fields for removal during the merge.
+
+Here is a field definition for an application using [UserProfileConfiguration](src/main/java/org/swisspush/gateleen/user/UserProfileConfiguration.java). Register it on the builder and allow the stored field name.
 
 ```java
-final UserProfileConfiguration.ProfileProperty usernameConfig = UserProfileConfiguration.ProfileProperty
-        .with("x-rp-usr", "username").
-        setUpdateStrategy(UserProfileConfiguration.UpdateStrategy.UPDATE_ONLY_IF_PROFILE_VALUE_IS_INVALID).
-        setOptional(false).build();
-final UserProfileConfiguration.ProfileProperty fullNameConfig = UserProfileConfiguration.ProfileProperty
-        .with("x-rp-displayName", "fullName").
-        setUpdateStrategy(UserProfileConfiguration.UpdateStrategy.UPDATE_ALWAYS).
-        setOptional(false).build();
-
-UserProfileConfiguration.create()
-        .userProfileUriPattern(SERVER_ROOT + "/users/v1/([^/]+)/profile")
-        .roleProfilesRoot(SERVER_ROOT + "/roles/v1/")
-        .rolePattern(ROLE_PATTERN)
-        .addAllowedProfileProperties(ArrayUtils.addAll("x-foo", "x-bar", "x-baz"))
-        .removeNotAllowedProfileProperties(true)
-        .addProfileProperty(usernameConfig)
-        .addProfileProperty(fullNameConfig)
+UserProfileConfiguration.ProfileProperty username =
+    UserProfileConfiguration.ProfileProperty.with("x-rp-usr", "username")
+        .setUpdateStrategy(UserProfileConfiguration.UpdateStrategy.UPDATE_ONLY_IF_PROFILE_VALUE_IS_INVALID)
+        .setOptional(false)
         .build();
+
+UserProfileConfiguration config = UserProfileConfiguration.create()
+    .userProfileUriPattern("/app/server/users/v1/([^/]+)/profile")
+    .roleProfilesRoot("/app/server/roles/v1/")
+    .rolePattern(ROLE_PATTERN)
+    .addAllowedProfileProperties("username", "lang", "spn")
+    .removeNotAllowedProfileProperties(true)
+    .addProfileProperty(username)
+    .build();
 ```
 
-### Log user profile and role profile changes
-To log the payload of changes to the user profiles and role profiles, the [RequestLogger](../gateleen-core/src/main/java/org/swisspush/gateleen/core/logging/RequestLogger.java) can be used.
+Use `UPDATE_ALWAYS` to refresh from a valid header when available. Other options include `validationRegex` and `setValueToUseIfNoOtherValidValue`. See [UserProfileManipulater](src/main/java/org/swisspush/gateleen/user/UserProfileManipulater.java) and [UserProfileTest](../gateleen-test/src/test/java/org/swisspush/gateleen/user/UserProfileTest.java).
 
-Make sure to instantiate the [RequestLoggingConsumer](../gateleen-logging/src/main/java/org/swisspush/gateleen/logging/RequestLoggingConsumer.java) by calling
-                                                                                                  
-```java
-RequestLoggingConsumer requestLoggingConsumer = new RequestLoggingConsumer(vertx, loggingResourceManager);
-```
+## Role defaults and delegated requests
 
-To enable the logging of the user profiles and role profiles, make sure the url to these profiles is enabled in the logging resource.
+[RoleProfileHandler](src/main/java/org/swisspush/gateleen/user/RoleProfileHandler.java) accepts flat JSON at `/playground/server/roles/v1/{role}/profile`. A nested object produces 400. After role updates propagate, matching role values are merged first and user values take precedence. Avoid conflicting defaults across roles.
 
-Example:
+The profile builder matches `z-gateleen-` or `z-gateleen_` groups. The playground [authorizer](../gateleen-security/README_security.md) uses a different prefix, `z-playground-`. Align both patterns when integrating them. [RoleProfileTest](../gateleen-test/src/test/java/org/swisspush/gateleen/user/RoleProfileTest.java) demonstrates profile inheritance in the integration fixture. [OnBehalfOfTest](../gateleen-test/src/test/java/org/swisspush/gateleen/user/OnBehalfOfTest.java) covers `x-on-behalf-of`.
 
-```json
-{
-  "headers": [],
-  "payload": {
-    "filters": [
-      {
-        "url": "/playground/server/users/v1/.*",
-        "method": "PUT"
-      },
-      {
-        "url": "/playground/server/roles/v1/.*",
-        "method": "PUT"
-      }      
-    ]
-  }
-}
-```
-Also you have to enable the logging on the [UserProfileHandler](src/main/java/org/swisspush/gateleen/user/UserProfileHandler.java) and the [RoleProfileHandler](src/main/java/org/swisspush/gateleen/user/RoleProfileHandler.java) by calling
-```java
-userProfileHandler.enableResourceLogging(true);
-roleProfileHandler.enableResourceLogging(true);
-```
+To audit changes, enable `enableResourceLogging(true)` on each handler and configure [logging](../gateleen-logging/README_logging.md) for the relevant PUT paths. Profile payloads can contain personal data.

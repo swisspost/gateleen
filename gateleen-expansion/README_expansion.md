@@ -1,152 +1,61 @@
 # gateleen-expansion
 
-### Parameter: expand=x
-#### Usage
-> http://<url>/collection?expand=x
+A GET on a collection normally lists its children. Add `expand` to fetch child documents in the same response. Start with a small depth because each additional level can issue more requests.
 
-x can be a value from 1 to infinity. It represents the maximum recursion level and is limited by the following properties:
-* max.expansion.level.soft
-* max.expansion.level.hard
-* max.expansion.subrequests
+## Compare a list with its expanded form
 
-##### max.expansion.level.soft
-The _max.expansion.level.soft_ property (default value = _Integer.MAX_VALUE_) defines a soft limit for the maximum expansion level. A soft limit means that the expand request will only be expanded
-to the _max.expansion.level.soft_ value.
+Create the [two example books](../README.md#create-and-read-your-first-collection) first. Then compare these reads.
 
-Example: _max.expansion.level.soft_ is configured to value 3. When making the request
-
-> GET http://localhost:7012/gateleen/some_resources?expand=4
-
-the data are only expanded until level 3. An additional warning will be logged, that the maximum expansion level has been exceeded.
-
-##### max.expansion.level.hard
-The _max.expansion.level.hard_ property (default value = _Integer.MAX_VALUE_) defines the hard limit for the maximum expansion level. This means that expand requests with an expand parameter higher
-than _max.expansion.level.hard_ value are responded with
-
-> 400 Bad Request
-
-##### max.expansion.subrequests
-The expansion is also limited by the property _max.expansion.subrequests_ which sets the maximum count of requests created by one recursive GET request.
-
-The RecursiveExpansionHandler allows you to send GET requests to the server which are resolved recursively. 
-What does that actually mean? Let’s have a look at an example:
-
-> GET http://localhost:7012/gateleen/some_resources
-```json
-{
-    "some_resources": [
-            "v1/"
-    ]
-}
+```sh
+base=http://localhost:7012/playground/learn
+curl -sS "$base/books/"
+curl -sS "$base/books/?expand=1"
+curl -sS "$base/?expand=2"
+curl -sS "$base/books/?expand=1&offset=0&limit=1"
 ```
 
-But what do I have to do, if I want to get all the sub-resources in the given resource tree?
-This problem is solved with the recursive GET feature:
+The first result lists `1` and `2`. Depth 1 under `books/` returns the documents keyed by ID. Starting one level higher at `learn/` requires depth 2 to reach the same titles. The last request limits the first page to one item. See [ExpandOffsetLimitTest](../gateleen-test/src/test/java/org/swisspush/gateleen/expansion/ExpandOffsetLimitTest.java) and [ExpandDeltaTest](../gateleen-test/src/test/java/org/swisspush/gateleen/expansion/ExpandDeltaTest.java) for pagination and synchronization.
 
-> GET http://localhost:7012/gateleen/some_resources?expand=4
-```json
-{
-    "some_resources": {
-        "v1": {
-            "control": {
-                "activations": {
-                    "2aa5bf9a-3d51-49c6-b1a0-9f053ac8815b": {
-                        "timestamp": "2015-02-12T11:35:11.655+01:00",
-                        ...
-                    },
-                    "41766497-07b8-47d5-967c-a03db2b99b8d": {
-                        "timestamp": "2015-02-12T11:35:11.655+01:00",
-                        ...
-                    }
-                }
-            }
-        }
-    }
-}
+## Choose where expansion runs
+
+| Option | Behavior |
+| --- | --- |
+| `?expand=2` | Gateleen follows child links recursively until depth 2 or the end of a branch. |
+| `?expand=1&storageExpand=true` | Expand directly in [REST storage](https://github.com/swisspush/vertx-rest-storage), which is faster than ordinary expansion. Use depth 1. Deeper values return 400 regardless of the hard limit. Allow the internal POST in the ACL. A rule can also set `storageExpand`. |
+| `expandOnBackend: true` in a rule | Let the backend implement expansion. See [ExpandByBackendTest](../gateleen-test/src/test/java/org/swisspush/gateleen/expansion/ExpandByBackendTest.java). |
+
+Ordinary expansion supports conditional reads. Save the response ETag and send it back with `If-None-Match` to check for an unchanged result (304). See [StorageExpandTest](../gateleen-test/src/test/java/org/swisspush/gateleen/expansion/StorageExpandTest.java) for the storage path.
+
+## Download and read ZIP files
+
+```sh
+curl -fSs "$base/books/?expand=1&zip=true" -o books.zip
+jar tf books.zip
 ```
 
-Expand 3 levels only:
+The response is `application/octet-stream` without the normal expansion ETag. `zip=store` stores entries without compression and `zip=false` requests JSON. See [ExpandZipTest](../gateleen-test/src/test/java/org/swisspush/gateleen/expansion/ExpandZipTest.java).
 
-> GET http://localhost:7012/gateleen/some_resources?expand=3
-```json
-{
-    "some_resources": {
-        "v1": {
-            "control": {
-                "activations": [
-                    "2aa5bf9a-3d51-49c6-b1a0-9f053ac8815b",
-                    "41766497-07b8-47d5-967c-a03db2b99b8d"
-                ]
-            }
-        }
-    }
-}
-```
+[ZipExtractHandler](src/main/java/org/swisspush/gateleen/expansion/ZipExtractHandler.java) also supports reading an entry inside an **already stored** ZIP. For a resource `/playground/archive.zip` containing `notes.txt`, request `GET /playground/archive.zip/notes.txt`. Downloading the previous example to disk does not create that resource. See [ZipExtractTest](../gateleen-test/src/test/java/org/swisspush/gateleen/expansion/ZipExtractTest.java).
 
-Additional information:
-> <font color="blue">Note: </font>
+## Limits and errors
 
-* Each request is created with a eTag header. A second request to the same resource will lead, if nothing changed, to a 304 "Not Modified" response. 
-* If the given recursion depth (x) is higher than the depth of the tree, the depth of the tree will be used. So it is safe to use high level of x if you want to expand a complete tree, but are not sure how deep he really is.
+[ExpansionHandler](src/main/java/org/swisspush/gateleen/expansion/ExpansionHandler.java) reads these properties from its configuration map. [Server](../gateleen-playground/src/main/java/org/swisspush/gateleen/playground/Server.java) sets the first two explicitly.
 
-> <font color="orange">Attention: </font>
+| Property | Library default | Playground | Effect |
+| --- | --- | --- | --- |
+| `max.expansion.level.soft` | `Integer.MAX_VALUE` | 50 | Cap depth and log a warning |
+| `max.expansion.level.hard` | `Integer.MAX_VALUE` | 100 | Reject deeper requests with 400 |
+| `max.expansion.subrequests` | 20000 | 20000 | Bound the requests generated by one expansion |
 
-* If the collection is not found, status code 404 "Not found" is returned.
-* If the collection actually is not a collection, 400 "Request did not return data. Invalid usage of params expand ?" is returned.
-* If the collection contains NON-Json Resources OR if a Json Resource is malformed, 500 "Errors found in resources:" with a list of the problematic resources is returned. 
-* If the number of allowed sub requests exceeds the given limit, 400 "Number of allowed sub requests exceeded. Limit is x requests" is returned. 
-* If a sub request of a (standard) expansion fails unexpectedly, the expansion is aborted and a 500 response with the error message is returned. Sub requests which are not yet issued at that point are skipped; requests which are already in flight are not cancelled, but their results are discarded.
+Use a collection URL with a trailing slash. A missing collection returns 404. Check the depth, collection shape and subrequest limit for 400. Malformed JSON or an unexpected child failure can cause 500. Standard expansion stops scheduling new work on failure and discards outstanding results. Large collections yield to the event loop between slices.
 
-Large collections are expanded in short slices, which yield the event loop between slices, so expanding big collections does not block other requests.
-#### Expand on Backend
-If you want that the backend expands the request and not gateleen, you can set the attribute:
-> expandOnBackend=true
+The response body names the cause of most errors.
 
-in the corresponding routing rule.
+| Status | Message starts with | Cause |
+| --- | --- | --- |
+| 400 | `Expand level 'N' is greater than the maximum expand level` | Depth exceeds `max.expansion.level.hard` |
+| 400 | `Number of allowed sub requests exceeded. Limit is N requests` | Expansion hit `max.expansion.subrequests` |
+| 400 | `Collection with name '…' not found` or `Request did not return data. Invalid usage of params` | The target is not a collection or returned no body |
+| 500 | `Errors found in resources:` | Lists each child that could not be parsed as JSON |
 
-#### StorageExpand
-If you want to use the StorageExpand feature, you can set the attribute:
-> storageExpand=true
-
-in the corresponding routing rule. Alternatively, StorageExpand can be requested per request with the query parameter:
-> http://<url>/collection?expand=1&storageExpand=true
-
-The StorageExpand feature does expand directly in the storage, so it is faster than the "standard" expansion feature.
-> <font color="orange">Attention: </font> Be aware that the depth is limited to 1 by now, regardless of the _max.expansion.level.hard_ value.
-
-> <font color="orange">Attention: </font> You must allow the POST method (in the acls) for the urls you want to use with the StorageExpand feature!
-
-For more information about the StorageExpand feature see the [vertx-rest-storage](https://github.com/swisspush/vertx-rest-storage) project.
-
-### Parameter: expand=x&zip=true
-#### Usage
-> http://<url>/collection?expand=x&zip=true
-
-This allows you to create one octet-stream containing each json resource in the given collection (see expand feature).
-Basically it works exactly the same way as the default expand feature works, except that it does not set an eTag for the request.
-
-> <font color="orange">Attention: </font> No eTag header is created / returned when this feature is used!
-
-### Micrometer metrics
-The expansion feature is monitored with micrometer. The following metrics are available:
-* gateleen_expand_requests_total
-* gateleen_storage_expand_requests_total
-
-For `expand_requests_total` additional tags are provided to specify the expand level.
-
-Example metrics:
-
-```
-# HELP gateleen_expand_requests_total  
-# TYPE gateleen_expand_requests_total counter
-gateleen_expand_requests_total{level="1",} 23677.0
-gateleen_expand_requests_total{level="2",} 2350.0
-gateleen_expand_requests_total{level="3",} 77.0
-gateleen_expand_requests_total{level="4",} 0.0
-gateleen_expand_requests_total{level="0",} 0.0
-# HELP gateleen_storage_expand_requests_total  
-# TYPE gateleen_storage_expand_requests_total counter
-gateleen_storage_expand_requests_total 37.0
-```
-
-To enable the metrics, set a `MeterRegistry` instance by calling `setMeterRegistry(MeterRegistry meterRegistry)` method in `ExpansionHandler` class.
+To monitor usage, call `ExpansionHandler.setMeterRegistry` on the handler instance. The counters export as `gateleen_expand_requests_total` (tagged by `level`) and `gateleen_storage_expand_requests_total`.
