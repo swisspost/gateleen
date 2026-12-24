@@ -17,6 +17,8 @@ import org.swisspush.gateleen.core.util.ExpiryCheckHandler;
 import org.swisspush.gateleen.core.util.StatusCode;
 import org.swisspush.gateleen.queue.queuing.splitter.NoOpQueueSplitter;
 
+import java.util.List;
+
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -140,6 +142,30 @@ public class QueuingHandlerTest {
         assertEquals(StatusCode.REQUEST_TIMEOUT.getStatusCode(), response.getStatusCode());
         assertEquals(StatusCode.REQUEST_TIMEOUT.getStatusMessage(), response.getStatusMessage());
         Mockito.verifyNoInteractions(requestQueue);
+    }
+
+    @Test
+    public void handle_doesNotDuplicateOriginallyQueuedHeader() {
+        HeadersMultiMap headers = new HeadersMultiMap();
+        headers.set(QueuingHandler.QUEUE_HEADER, "my-queue");
+        headers.set(QueuingHandler.ORIGINALLY_QUEUED_HEADER, "true");
+        RequestQueue requestQueue = Mockito.mock(RequestQueue.class);
+        HttpServerRequest request = requestWith(headers, new DummyHttpServerResponse());
+
+        new QueuingHandler(
+                (Vertx) null,
+                Mockito.mock(RedisProvider.class),
+                request,
+                requestQueue,
+                new NoOpQueueSplitter(),
+                false
+        ).handle(Buffer.buffer("payload"));
+
+        Mockito.verify(requestQueue).enqueue(
+                Mockito.eq(request),
+                Mockito.argThat(h -> h.getAll(QueuingHandler.ORIGINALLY_QUEUED_HEADER).equals(List.of("true"))),
+                Mockito.any(Buffer.class),
+                Mockito.eq("my-queue"));
     }
 
     private HeadersMultiMap expiredQueueHeaders() {

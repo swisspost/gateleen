@@ -68,6 +68,12 @@ public class PackingRequestParser {
         headersCleared.remove(groupRequestHeader);
         headersCleared.set(groupRequestHeader, originalHeaders.get(groupRequestHeader));
 
+        byte[] payload = null;
+        if (payloadStr != null) {
+            payload = payloadStr.getBytes(StandardCharsets.UTF_8);
+            headersCleared.set(CONTENT_LENGTH, "" + payload.length);
+        }
+
         JsonArray headersJsonArray = new JsonArray();
         for (Map.Entry<String, String> entry : headersCleared) {
             headersJsonArray.add(new JsonArray(Arrays.asList(entry.getKey(), entry.getValue())));
@@ -75,9 +81,7 @@ public class PackingRequestParser {
 
         httpRequestJsonObject.put(HEADERS, headersJsonArray);
 
-        if (payloadStr != null) {
-            byte[] payload = payloadStr.getBytes(StandardCharsets.UTF_8);
-            httpRequestJsonObject.getJsonArray(HEADERS).add(new JsonArray(Arrays.asList(CONTENT_LENGTH, "" + payload.length)));
+        if (payload != null) {
             httpRequestJsonObject.put(PAYLOAD, payload);
         }
         return httpRequestJsonObject;

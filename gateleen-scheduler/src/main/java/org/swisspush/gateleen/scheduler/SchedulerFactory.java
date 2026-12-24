@@ -1,5 +1,6 @@
 package org.swisspush.gateleen.scheduler;
 
+import io.vertx.core.MultiMap;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.json.JsonArray;
@@ -8,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.swisspush.gateleen.core.exception.GateleenExceptionFactory;
 import org.swisspush.gateleen.core.http.HttpRequest;
+import org.swisspush.gateleen.core.json.JsonMultiMap;
 import org.swisspush.gateleen.core.redis.RedisProvider;
 import org.swisspush.gateleen.core.util.StringUtils;
 import org.swisspush.gateleen.core.validation.ValidationResult;
@@ -19,7 +21,6 @@ import javax.annotation.Nullable;
 import java.nio.charset.Charset;
 import java.text.ParseException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -155,19 +156,21 @@ public class SchedulerFactory {
             payloadStr = httpRequestJsonObject.getString(PAYLOAD);
         }
 
-        JsonArray headers = httpRequestJsonObject.getJsonArray(HEADERS);
-        if (headers != null) {
-            httpRequestJsonObject.put(HEADERS, headers.addAll(defaultRequestHeaders.copy()));
-        } else {
-            httpRequestJsonObject.put(HEADERS, defaultRequestHeaders.copy());
+        JsonArray configuredHeaders = httpRequestJsonObject.getJsonArray(HEADERS);
+        MultiMap headers = configuredHeaders != null ? JsonMultiMap.fromJson(configuredHeaders) : MultiMap.caseInsensitiveMultiMap();
+        // headers of the scheduler config take precedence over the default request headers
+        for (Map.Entry<String, String> defaultHeader : JsonMultiMap.fromJson(defaultRequestHeaders)) {
+            if (!headers.contains(defaultHeader.getKey())) {
+                headers.add(defaultHeader.getKey(), defaultHeader.getValue());
+            }
         }
-
 
         if (payloadStr != null) {
             byte[] payload = payloadStr.getBytes(Charset.forName("UTF-8"));
-            httpRequestJsonObject.getJsonArray(HEADERS).add(new JsonArray(Arrays.asList(new Object[]{"content-length", "" + payload.length})));
+            headers.set("content-length", "" + payload.length);
             httpRequestJsonObject.put(PAYLOAD, payload);
         }
+        httpRequestJsonObject.put(HEADERS, JsonMultiMap.toJson(headers));
         return httpRequestJsonObject;
     }
 }

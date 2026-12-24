@@ -720,7 +720,7 @@ public class HookHandler implements LoggableResource {
                     }
 
                     // mark request as already listed
-                    selfRequest.headers().add(HOOK_ROUTES_LISTED, "true");
+                    selfRequest.headers().set(HOOK_ROUTES_LISTED, "true");
 
                     selfRequest.exceptionHandler(exception -> log.warn("HookHandler: listing of collections (routes) failed: {}: {}", request.uri(), exception.getMessage()));
                     selfRequest.idleTimeout(120000); // avoids blocking other requests
@@ -891,7 +891,8 @@ public class HookHandler implements LoggableResource {
             // so that the original request is not overridden with the new values.
             HeadersMultiMap queueHeaders = new HeadersMultiMap();
             queueHeaders.addAll(request.headers());
-            queueHeaders.add(RESOURCE_PATH, resourcePath);
+            // use set() instead of add(), the incoming request may already carry a resource_path from an upstream system
+            queueHeaders.set(RESOURCE_PATH, resourcePath);
 
             // Apply the header manipulation chain - errors (unresolvable references) will just be WARN logged - but we still enqueue
             final HeaderFunctions.EvalScope evalScope = listener.getHook().getHeaderFunction().apply(queueHeaders);

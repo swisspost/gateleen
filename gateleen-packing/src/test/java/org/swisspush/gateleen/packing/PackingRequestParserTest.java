@@ -532,4 +532,14 @@ public class PackingRequestParserTest {
         context.assertEquals("batman", request.getHeaders().get("x-user"));
         context.assertEquals("25", request.getHeaders().get("x-age"));
     }
+
+    @Test
+    public void parseRequestsReplacesExplicitContentLengthHeader(TestContext context) {
+        Buffer data = Buffer.buffer("{\"requests\": [{\"uri\": \"/playground/some/url\", \"method\": \"PUT\"," +
+                " \"payload\": {\"key\": 1, \"key2\": [1,2,3]}, \"headers\": [[\"Content-Length\", \"999\"]]}]}");
+        Result<List<HttpRequest>, String> result = PackingRequestParser.parseRequests(data, new HeadersMultiMap(), "x-rp-grp");
+        context.assertTrue(result.isOk());
+
+        context.assertEquals(List.of("24"), result.ok().get(0).getHeaders().getAll("content-length"));
+    }
 }

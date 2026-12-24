@@ -142,7 +142,7 @@ public class QueuingHandler implements Handler<Buffer> {
         headers.remove(QUEUE_HEADER);
 
         // Add a header to indicate that this request was initially queued
-        headers.add(ORIGINALLY_QUEUED_HEADER, "true");
+        headers.set(ORIGINALLY_QUEUED_HEADER, "true");
 
         if (headers.names().contains(DUPLICATE_CHECK_HEADER)) {
             DuplicateCheckHandler.checkDuplicateRequest(redisProvider, request.uri(), buffer, headers.get(DUPLICATE_CHECK_HEADER), requestIsDuplicate -> {
