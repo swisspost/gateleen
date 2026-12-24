@@ -200,6 +200,24 @@ public class HookHandlerTest {
     }
 
     @Test
+    public void testListenerEnqueueReplacesUpstreamResourcePathHeader(TestContext context) throws InterruptedException {
+        setListenerStorageEntryAndTriggerUpdate(buildListenerConfig(null, "x99"));
+
+        Thread.sleep(1000);
+
+        String uri = "/playground/server/tests/hooktest/abc123";
+        PUTRequest putRequest = new PUTRequest(uri, "{\"key\":123}");
+        putRequest.addHeader("resource_path", "/upstream/path");
+
+        when(routingContext.request()).thenReturn(putRequest);
+        hookHandler.handle(routingContext);
+
+        Mockito.verify(requestQueue, Mockito.timeout(2000).times(1)).enqueue(Mockito.argThat(req ->
+                req.getHeaders().getAll("resource_path").equals(List.of(uri))
+        ), anyString(), any(Handler.class));
+    }
+
+    @Test
     public void testListenerEnqueueWithDefaultQueueingStrategyBecauseOfInvalidConfiguration(TestContext context) throws InterruptedException {
         // trigger listener update via event bus
         setListenerStorageEntryAndTriggerUpdate(buildListenerConfig(new JsonObject().put("type", "discardPayloadXXX"), "x99")); // invalid 'queueingStrategy' configuration results in a DefaultQueueingStrategy

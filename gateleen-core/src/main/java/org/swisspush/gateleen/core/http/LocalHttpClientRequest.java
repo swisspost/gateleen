@@ -720,17 +720,13 @@ public class LocalHttpClientRequest extends BufferBridge implements HttpClientRe
 
     @Override
     public HttpClientRequest putHeader(String name, Iterable<String> values) {
-        for (String value : values) {
-            headers().add(name, value);
-        }
+        headers().set(name, values);
         return this;
     }
 
     @Override
     public HttpClientRequest putHeader(CharSequence name, Iterable<CharSequence> values) {
-        for (CharSequence value : values) {
-            headers().add(name, value);
-        }
+        headers().set(name, values);
         return this;
     }
 

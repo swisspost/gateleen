@@ -138,6 +138,20 @@ public class SchedulerFactoryTest {
     }
 
     @Test
+    public void testDefaultHeadersAndContentLengthAreNotDuplicated(TestContext context) throws ValidationException {
+        schedulerFactory = new SchedulerFactory(null, Collections.singletonMap("X-Foo", "zzz"), vertx, redisProvider,
+                exceptionFactory, monitoringHandler, schedulersSchema, Address.redisquesAddress());
+        String config = "{\"schedulers\": {\"s1\": {\"cronExpression\": \"0 * * * * ?\", \"requests\": [{" +
+                "\"uri\": \"/playground/server/cleanup\", \"method\": \"POST\", \"payload\": {\"content\": 123}," +
+                "\"headers\": [[\"x-foo\", \"bar\"], [\"Content-Length\", \"999\"]]}]}}}";
+
+        HttpRequest request = schedulerFactory.parseSchedulers(Buffer.buffer(config)).get(0).requests().get(0);
+
+        context.assertEquals(List.of("bar"), request.getHeaders().getAll("x-foo"));
+        context.assertEquals(List.of("15"), request.getHeaders().getAll("content-length"));
+    }
+
+    @Test
     public void testMissingSchedulersProperty(TestContext context) throws ValidationException {
         try {
             schedulerFactory.parseSchedulers(Buffer.buffer(MISSING_SCHEDULERS_PROPERTY));

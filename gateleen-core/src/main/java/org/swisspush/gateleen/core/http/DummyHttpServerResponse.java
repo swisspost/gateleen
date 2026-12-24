@@ -51,13 +51,13 @@ public class DummyHttpServerResponse implements FastFailHttpServerResponse {
 
     @Override
     public HttpServerResponse putHeader(String name, String value) {
-        headers.add(name, value);
+        headers.set(name, value);
         return this;
     }
 
     @Override
     public HttpServerResponse putHeader(CharSequence name, CharSequence value) {
-        headers.add(name, value);
+        headers.set(name, value);
         return this;
     }
 

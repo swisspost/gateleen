@@ -86,9 +86,11 @@ public class DefaultValidationSchemaProvider implements ValidationSchemaProvider
             }
         }
 
-        HeadersMultiMap headers = defaultRequestHeaders();
-        headers.add("Accept", "application/json");
-        headers.add(SELF_REQUEST_HEADER, "true");
+        // copy the defaults, so that the shared defaultRequestHeaders are not modified on every call
+        HeadersMultiMap headers = new HeadersMultiMap();
+        headers.addAll(defaultRequestHeaders());
+        headers.set("Accept", "application/json");
+        headers.set(SELF_REQUEST_HEADER, "true");
 
         clientRequestCreator.createClientRequest(
                 HttpMethod.GET,
